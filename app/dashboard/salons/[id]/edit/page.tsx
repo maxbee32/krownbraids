@@ -1,661 +1,1026 @@
-// app/dashboard/salons/[id]/edit/page.tsx
+
 "use client";
-import { useState, useEffect } from "react";
+
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
+
 import {
   ChevronLeftIcon,
   BuildingOfficeIcon,
   MapPinIcon,
   PhoneIcon,
-  EnvelopeIcon,
-  UserIcon,
   GlobeAltIcon,
   CheckCircleIcon,
   XCircleIcon,
+  EnvelopeIcon,
+  ArrowPathIcon,
+  ArrowTopRightOnSquareIcon,
+  ExclamationTriangleIcon,
+  InformationCircleIcon,
   ClockIcon,
-  PencilSquareIcon,
-  ArrowRightOnRectangleIcon,
-  HomeIcon,
-  CalendarIcon,
-  UserGroupIcon,
-  TruckIcon,
-  Cog6ToothIcon,
-  ScissorsIcon,
-  UserPlusIcon,
-  TagIcon,
-  CreditCardIcon,
-  Bars3Icon,
-  XMarkIcon,
 } from "@heroicons/react/24/outline";
-import ThreeScene from "../../../../components/ThreeScene";
 
-// Types
+import DashboardLayout from "../../../../components/DashboardLayout";
+
 interface Salon {
   id: number;
   name: string;
-  ownerId: number;
-  ownerFirstName: string;
-  ownerLastName: string;
   ownerFullName: string;
-  address: string;
-  city: string;
-  country: string;
+  status: string;
+  description?: string;
+  email?: string;
+  phoneNumber?: string;
+  website?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  postalCode?: string;
+  facebook?: string;
+  instagram?: string;
+  twitter?: string;
+}
+
+interface SalonFormData {
+  name: string;
+  description: string;
   email: string;
   phoneNumber: string;
-  status: string;
-  createdAt: string;
-  updatedAt: string;
   website: string;
-  description: string;
-  postalCode: string;
+  address: string;
+  city: string;
   state: string;
+  country: string;
+  postalCode: string;
   facebook: string;
   instagram: string;
   twitter: string;
+}
+
+type AlertType = "success" | "error" | "info";
+
+const initialFormData: SalonFormData = {
+  name: "",
+  description: "",
+  email: "",
+  phoneNumber: "",
+  website: "",
+  address: "",
+  city: "",
+  state: "",
+  country: "",
+  postalCode: "",
+  facebook: "",
+  instagram: "",
+  twitter: "",
+};
+
+const inputClass =
+  "w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition-all duration-200 hover:border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 disabled:cursor-not-allowed disabled:bg-slate-50";
+
+const labelClass =
+  "mb-1.5 block text-[12px] font-semibold text-slate-700";
+
+const helperClass = "mt-1.5 text-[11px] text-slate-400";
+
+const getStatusConfig = (status: string) => {
+  switch (status) {
+    case "ACTIVE":
+      return {
+        label: "Approved",
+        className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        dot: "bg-emerald-500",
+      };
+
+    case "PENDING_APPROVAL":
+      return {
+        label: "Pending Approval",
+        className: "bg-amber-50 text-amber-700 border-amber-200",
+        dot: "bg-amber-500",
+      };
+
+    case "REJECTED":
+      return {
+        label: "Rejected",
+        className: "bg-rose-50 text-rose-700 border-rose-200",
+        dot: "bg-rose-500",
+      };
+
+    default:
+      return {
+        label: status || "Unknown",
+        className: "bg-slate-50 text-slate-600 border-slate-200",
+        dot: "bg-slate-400",
+      };
+  }
+};
+
+async function readResponse(response: Response) {
+  try {
+    return await response.json();
+  } catch {
+    return {};
+  }
+}
+
+// Reusable form section
+function FormSection({
+  title,
+  description,
+  icon,
+  children,
+}: {
+  title: string;
+  description: string;
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+          {icon}
+        </div>
+
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900">
+            {title}
+          </h3>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {description}
+          </p>
+        </div>
+      </div>
+
+      <div className="p-5 sm:p-6">{children}</div>
+    </section>
+  );
+}
+
+// Reusable field wrapper
+function FormField({
+  label,
+  htmlFor,
+  hint,
+  required,
+  children,
+  className = "",
+}: {
+  label: string;
+  htmlFor: string;
+  hint?: string;
+  required?: boolean;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={className}>
+      <label htmlFor={htmlFor} className={labelClass}>
+        {label}
+        {required && <span className="ml-1 text-rose-500">*</span>}
+      </label>
+
+      {children}
+
+      {hint && <p className={helperClass}>{hint}</p>}
+    </div>
+  );
 }
 
 export default function EditSalonPage() {
   const router = useRouter();
   const params = useParams();
   const salonId = params.id as string;
-  
+
+  const alertTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
   const [salon, setSalon] = useState<Salon | null>(null);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [logoutLoading, setLogoutLoading] = useState(false);
-  const [alert, setAlert] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
-  const [formData, setFormData] = useState({
-    name: "",
-    description: "",
-    email: "",
-    phoneNumber: "",
-    website: "",
-    address: "",
-    city: "",
-    state: "",
-    country: "",
-    postalCode: "",
-    facebook: "",
-    instagram: "",
-    twitter: "",
-  });
+  const [loadError, setLoadError] = useState("");
 
-  // Navigation items
-  const navItems = [
-    { name: "Dashboard", icon: HomeIcon, href: "/dashboard", current: false },
-    { name: "Bookings", icon: CalendarIcon, href: "/dashboard/bookings", current: false },
-    { name: "Salons", icon: BuildingOfficeIcon, href: "/dashboard/salons", current: true },
-    { name: "Suppliers", icon: TruckIcon, href: "/dashboard/suppliers", current: false },
-    { name: "Customers", icon: UserGroupIcon, href: "/dashboard/customers", current: false },
-    { name: "Users", icon: UserPlusIcon, href: "/dashboard/users", current: false },
-    { name: "Categories", icon: TagIcon, href: "/dashboard/categories", current: false },
-    { name: "Subscriptions", icon: CreditCardIcon, href: "/dashboard/subscriptions", current: false },
-    { name: "Admin", icon: Cog6ToothIcon, href: "/dashboard/admin", current: false },
-  ];
+  const [alert, setAlert] = useState<{
+    type: AlertType;
+    message: string;
+  } | null>(null);
 
-  // Show alert
-  const showAlert = (type: 'success' | 'error' | 'info', message: string) => {
-    setAlert({ type, message });
-    setTimeout(() => setAlert(null), 5000);
+  const [formData, setFormData] =
+    useState<SalonFormData>({ ...initialFormData });
+
+  const [originalFormData, setOriginalFormData] =
+    useState<SalonFormData>({ ...initialFormData });
+
+  const isDirty = useMemo(
+    () => JSON.stringify(formData) !== JSON.stringify(originalFormData),
+    [formData, originalFormData]
+  );
+
+  const showAlert = useCallback(
+    (type: AlertType, message: string) => {
+      if (alertTimer.current) {
+        clearTimeout(alertTimer.current);
+      }
+
+      setAlert({ type, message });
+
+      alertTimer.current = setTimeout(() => {
+        setAlert(null);
+      }, 5000);
+    },
+    []
+  );
+
+  const fetchSalon = useCallback(
+    async (signal: AbortSignal) => {
+      try {
+        setLoading(true);
+        setLoadError("");
+
+        const token = localStorage.getItem("adminToken");
+
+        if (!token) {
+          router.replace("/");
+          return;
+        }
+
+        const response = await fetch(`/api/auth/salon/${salonId}`, {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          cache: "no-store",
+          signal,
+        });
+
+        if (signal.aborted) return;
+
+        if (response.status === 401 || response.status === 403) {
+          localStorage.removeItem("adminToken");
+          router.replace("/");
+          return;
+        }
+
+        const data = await readResponse(response);
+
+        if (!response.ok) {
+          throw new Error(
+            response.status === 404
+              ? "The requested salon could not be found."
+              : data.message || "Failed to fetch salon details."
+          );
+        }
+
+        const salonData = data.data || data.value || data;
+
+        if (!salonData || !salonData.id) {
+          throw new Error("Invalid salon information received.");
+        }
+
+        const populatedForm: SalonFormData = {
+          name: salonData.name || "",
+          description: salonData.description || "",
+          email: salonData.email || "",
+          phoneNumber: salonData.phoneNumber || "",
+          website: salonData.website || "",
+          address: salonData.address || "",
+          city: salonData.city || "",
+          state: salonData.state || "",
+          country: salonData.country || "",
+          postalCode: salonData.postalCode || "",
+          facebook: salonData.facebook || "",
+          instagram: salonData.instagram || "",
+          twitter: salonData.twitter || "",
+        };
+
+        setSalon(salonData);
+        setFormData(populatedForm);
+        setOriginalFormData(populatedForm);
+      } catch (error) {
+        if (signal.aborted) return;
+
+        console.error("Error fetching salon:", error);
+
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Failed to fetch salon details.";
+
+        setLoadError(message);
+        showAlert("error", message);
+      } finally {
+        if (!signal.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [salonId, router, showAlert]
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    fetchSalon(controller.signal);
+
+    return () => controller.abort();
+  }, [fetchSalon]);
+
+  useEffect(() => {
+    return () => {
+      if (alertTimer.current) {
+        clearTimeout(alertTimer.current);
+      }
+    };
+  }, []);
+
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+  ) => {
+    const { name, value } = e.target;
+
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
   };
 
-  // Fetch salon details
-  const fetchSalon = async () => {
+  const handleReset = () => {
+    setFormData({ ...originalFormData });
+    showAlert("info", "Changes have been discarded.");
+  };
+
+  const handleUpdate = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    if (!isDirty || saving) return;
+
     try {
-      setLoading(true);
-      const token = localStorage.getItem('adminToken');
+      setSaving(true);
+
+      const token = localStorage.getItem("adminToken");
+
       if (!token) {
-        router.push("/");
+        router.replace("/");
         return;
       }
 
       const response = await fetch(`/api/auth/salon/${salonId}`, {
-        method: "GET",
-        headers: {
-          "Authorization": `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        cache: 'no-store',
-      });
-
-      if (!response.ok) {
-        if (response.status === 404) {
-          showAlert('error', 'Salon not found');
-          setTimeout(() => router.push("/dashboard/salons"), 1500);
-          return;
-        }
-        throw new Error('Failed to fetch salon details');
-      }
-
-      const data = await response.json();
-      
-      // Handle different response formats
-      let salonData = data;
-      if (data.data) {
-        salonData = data.data;
-      } else if (data.value) {
-        salonData = data.value;
-      }
-      
-      setSalon(salonData);
-      setFormData({
-        name: salonData.name || "",
-        description: salonData.description || "",
-        email: salonData.email || "",
-        phoneNumber: salonData.phoneNumber || "",
-        website: salonData.website || "",
-        address: salonData.address || "",
-        city: salonData.city || "",
-        state: salonData.state || "",
-        country: salonData.country || "",
-        postalCode: salonData.postalCode || "",
-        facebook: salonData.facebook || "",
-        instagram: salonData.instagram || "",
-        twitter: salonData.twitter || "",
-      });
-      setLoading(false);
-    } catch (error) {
-      console.error("Error fetching salon:", error);
-      showAlert('error', 'Failed to fetch salon details');
-      setLoading(false);
-    }
-  };
-
-  // Update salon
-  const handleUpdate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    try {
-      setSaving(true);
-      const token = localStorage.getItem('adminToken');
-      
-      const response = await fetch(`/api/auth/salon/${salonId}`, {
         method: "PUT",
         headers: {
-          "Authorization": `Bearer ${token}`,
+          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify(formData),
       });
 
-      const data = await response.json();
-
-      if (response.ok) {
-        showAlert('success', 'Salon updated successfully!');
-        setTimeout(() => {
-          router.push(`/dashboard/salons/${salonId}`);
-        }, 1500);
-      } else {
-        showAlert('error', data.message || 'Failed to update salon');
+      if (response.status === 401 || response.status === 403) {
+        localStorage.removeItem("adminToken");
+        router.replace("/");
+        return;
       }
+
+      const data = await readResponse(response);
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || "Failed to update salon information."
+        );
+      }
+
+      setOriginalFormData({ ...formData });
+
+      showAlert("success", "Salon information updated successfully.");
+
+      window.setTimeout(() => {
+        router.push(`/dashboard/salons/${salonId}`);
+      }, 1200);
     } catch (error) {
       console.error("Error updating salon:", error);
-      showAlert('error', 'Failed to update salon');
+
+      showAlert(
+        "error",
+        error instanceof Error
+          ? error.message
+          : "Something went wrong while updating the salon."
+      );
     } finally {
       setSaving(false);
     }
   };
 
-  // Handle input changes
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-  };
-
-  useEffect(() => {
-    const token = localStorage.getItem("adminToken");
-    if (!token) {
-      router.push("/");
-      return;
-    }
-    fetchSalon();
-  }, [salonId, router]);
-
-  const handleLogout = async () => {
-    setLogoutLoading(true);
-    try {
-      const token = localStorage.getItem("adminToken");
-      if (token) {
-        await fetch("/api/auth/logout", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token }),
-        });
-      }
-    } catch (error) {
-      console.error("Logout error:", error);
-    }
-    localStorage.removeItem("adminToken");
-    localStorage.removeItem("adminData");
-    router.push("/");
-  };
-
+  // Loading state
   if (loading) {
     return (
-      <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-gradient-to-br from-blue-950 via-indigo-900 to-blue-950">
-        <ThreeScene />
-        <div className="relative z-10 flex flex-col items-center gap-4">
-          <div className="h-12 w-12 animate-spin rounded-full border-4 border-blue-500/30 border-t-blue-500"></div>
-          <p className="text-sm text-blue-300/60">Loading salon details...</p>
+      <DashboardLayout title="Edit Salon">
+        <div className="flex min-h-[55vh] flex-col items-center justify-center">
+          <div className="relative flex h-12 w-12 items-center justify-center">
+            <div className="absolute inset-0 animate-spin rounded-full border-[3px] border-slate-200 border-t-indigo-600" />
+            <BuildingOfficeIcon className="h-5 w-5 text-indigo-600" />
+          </div>
+
+          <p className="mt-5 text-sm font-semibold text-slate-700">
+            Loading salon information
+          </p>
+
+          <p className="mt-1 text-xs text-slate-400">
+            Please wait while we retrieve the salon details.
+          </p>
         </div>
-      </div>
+      </DashboardLayout>
     );
   }
 
+  // Error / not found state
   if (!salon) {
     return (
-      <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-gradient-to-br from-blue-950 via-indigo-900 to-blue-950">
-        <ThreeScene />
-        <div className="relative z-10 text-center">
-          <div className="text-6xl mb-4">🏪</div>
-          <h2 className="text-2xl font-bold text-white">Salon Not Found</h2>
-          <p className="text-blue-300/60 mt-2">The salon you're looking for doesn't exist.</p>
-          <Link href="/dashboard/salons" className="mt-4 inline-block px-6 py-2 bg-blue-500/20 text-blue-400 rounded-xl hover:bg-blue-500/30 transition-colors">
-            Back to Salons
-          </Link>
+      <DashboardLayout title="Edit Salon">
+        <div className="mx-auto flex min-h-[50vh] max-w-lg flex-col items-center justify-center rounded-xl border border-slate-200 bg-white px-6 py-12 text-center shadow-sm">
+          <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-rose-50 text-rose-500">
+            <ExclamationTriangleIcon className="h-7 w-7" />
+          </div>
+
+          <h2 className="mt-5 text-lg font-semibold text-slate-900">
+            Unable to load salon
+          </h2>
+
+          <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">
+            {loadError || "The salon could not be found."}
+          </p>
+
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                const controller = new AbortController();
+                fetchSalon(controller.signal);
+              }}
+              className="flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-indigo-700"
+            >
+              <ArrowPathIcon className="h-4 w-4" />
+              Try Again
+            </button>
+
+            <Link
+              href="/dashboard/salons"
+              className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+            >
+              Back to Salons
+            </Link>
+          </div>
         </div>
-      </div>
+      </DashboardLayout>
     );
   }
 
-  return (
-    <div className="h-screen flex flex-col bg-gradient-to-br from-blue-950 via-indigo-900 to-blue-950 overflow-hidden">
-      <ThreeScene />
+  const status = getStatusConfig(salon.status);
 
-      <div className="relative z-10 flex flex-col h-full">
-        {/* Top Navigation */}
-        <div className="flex items-center justify-between px-3 sm:px-4 md:px-6 lg:px-8 py-2.5 sm:py-3 bg-white/5 backdrop-blur-md border-b border-white/10 flex-shrink-0">
-          <div className="flex items-center gap-2 sm:gap-3">
-            <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="lg:hidden text-white/60 hover:text-white transition-colors p-1"
-            >
-              <Bars3Icon className="h-5 w-5 sm:h-6 sm:w-6" />
-            </button>
-            <Link href={`/dashboard/salons/${salonId}`} className="text-white/60 hover:text-white transition-colors">
-              <ChevronLeftIcon className="h-5 w-5 sm:h-6 sm:w-6" />
-            </Link>
-            <div className="flex items-center gap-2">
-              <ScissorsIcon className="h-6 w-6 sm:h-7 sm:w-8 text-cyan-400" />
-              <div>
-                <h1 className="text-sm sm:text-base md:text-lg font-bold text-white">KROWNBRAIDS</h1>
-                <p className="hidden xs:block text-[8px] sm:text-[9px] md:text-[10px] text-blue-300/50 tracking-widest uppercase">Edit Salon</p>
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 sm:gap-3 md:gap-4">
-            <button
-              onClick={handleLogout}
-              disabled={logoutLoading}
-              className="text-xs sm:text-sm text-white/60 hover:text-white transition-colors px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg hover:bg-white/10 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {logoutLoading ? (
-                <svg className="animate-spin h-3.5 w-3.5 text-white/60" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-              ) : (
-                <>
-                  <ArrowRightOnRectangleIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  Logout
-                </>
-              )}
-            </button>
-          </div>
+  return (
+    <DashboardLayout
+      title="Edit Salon"
+      description="Manage salon profile information and business details."
+      action={
+        <Link
+          href={`/dashboard/salons/${salonId}`}
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+        >
+          <ChevronLeftIcon className="h-4 w-4" />
+          Back to Details
+        </Link>
+      }
+    >
+      <div className="mx-auto max-w-6xl space-y-5 pb-24">
+
+        {/* Breadcrumb */}
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+          <Link
+            href="/dashboard"
+            className="transition hover:text-indigo-600"
+          >
+            Dashboard
+          </Link>
+
+          <span>/</span>
+
+          <Link
+            href="/dashboard/salons"
+            className="transition hover:text-indigo-600"
+          >
+            Salons
+          </Link>
+
+          <span>/</span>
+
+          <Link
+            href={`/dashboard/salons/${salonId}`}
+            className="transition hover:text-indigo-600"
+          >
+            {salon.name}
+          </Link>
+
+          <span>/</span>
+
+          <span className="font-medium text-slate-700">Edit</span>
         </div>
 
-        {/* Alert */}
+        {/* Notification */}
         {alert && (
-          <div className={`mx-3 sm:mx-4 md:mx-6 lg:mx-8 mt-2 p-3 rounded-xl flex items-center gap-3 ${
-            alert.type === 'success' 
-              ? 'bg-green-500/20 border border-green-400/30 text-green-400'
-              : alert.type === 'info'
-              ? 'bg-blue-500/20 border border-blue-400/30 text-blue-400'
-              : 'bg-red-500/20 border border-red-400/30 text-red-400'
-          }`}>
-            {alert.type === 'success' ? (
-              <CheckCircleIcon className="h-5 w-5" />
+          <div
+            role="alert"
+            className={`flex items-center gap-3 rounded-xl border px-4 py-3 ${
+              alert.type === "success"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                : alert.type === "info"
+                ? "border-blue-200 bg-blue-50 text-blue-700"
+                : "border-rose-200 bg-rose-50 text-rose-700"
+            }`}
+          >
+            {alert.type === "success" ? (
+              <CheckCircleIcon className="h-5 w-5 shrink-0" />
+            ) : alert.type === "info" ? (
+              <InformationCircleIcon className="h-5 w-5 shrink-0" />
             ) : (
-              <XCircleIcon className="h-5 w-5" />
+              <XCircleIcon className="h-5 w-5 shrink-0" />
             )}
-            <span className="text-sm">{alert.message}</span>
-            <button 
-              onClick={() => setAlert(null)}
-              className="ml-auto text-white/50 hover:text-white"
+
+            <span className="flex-1 text-sm font-medium">
+              {alert.message}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (alertTimer.current) {
+                  clearTimeout(alertTimer.current);
+                }
+                setAlert(null);
+              }}
+              aria-label="Dismiss notification"
+              className="rounded-md p-1 opacity-60 transition hover:opacity-100"
             >
-              <XMarkIcon className="h-4 w-4" />
+              <XCircleIcon className="h-4 w-4" />
             </button>
           </div>
         )}
 
-        <div className="flex flex-1 overflow-hidden">
-          {/* Sidebar */}
-          <div className="hidden lg:block w-56 xl:w-64 border-r border-white/10 bg-gradient-to-b from-blue-950/50 to-indigo-950/50 backdrop-blur-sm flex-shrink-0 overflow-y-auto p-3 xl:p-4 space-y-1">
-            {navItems.map((item) => {
-              const IconComponent = item.icon;
-              return (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  className={`flex items-center gap-3 px-3 xl:px-4 py-2.5 rounded-xl transition-all duration-200 text-sm ${
-                    item.current
-                      ? "bg-white/10 text-white border border-white/20"
-                      : "text-blue-300/60 hover:text-white hover:bg-white/5"
-                  }`}
-                >
-                  <IconComponent className="h-5 w-5 flex-shrink-0" />
-                  <span className="font-medium">{item.name}</span>
-                </Link>
-              );
-            })}
-          </div>
+        {/* Salon Profile Header */}
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="p-5 sm:p-6">
+            <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
 
-          {/* Mobile Sidebar */}
-          {sidebarOpen && (
-            <>
-              <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
-              <div className="fixed left-0 top-0 h-full w-[280px] bg-gradient-to-b from-blue-950 to-indigo-950 z-50 lg:hidden p-4 border-r border-white/10 overflow-y-auto">
-                <div className="flex items-center justify-between mb-6">
-                  <div className="flex items-center gap-2">
-                    <ScissorsIcon className="h-6 w-6 text-cyan-400" />
-                    <span className="text-sm font-bold text-white">KROWNBRAIDS</span>
-                  </div>
-                  <button onClick={() => setSidebarOpen(false)} className="text-white/60 hover:text-white transition-colors">
-                    <XMarkIcon className="h-6 w-6" />
-                  </button>
+              <div className="flex items-center gap-4">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-indigo-100 bg-indigo-50 text-indigo-600">
+                  <BuildingOfficeIcon className="h-7 w-7" />
                 </div>
-                <div className="space-y-1">
-                  {navItems.map((item) => (
-                    <Link
-                      key={item.name}
-                      href={item.href}
-                      onClick={() => setSidebarOpen(false)}
-                      className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-200 ${
-                        item.current
-                          ? "bg-white/10 text-white border border-white/20"
-                          : "text-blue-300/60 hover:text-white hover:bg-white/5"
-                      }`}
+
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-lg font-semibold tracking-tight text-slate-900">
+                      {salon.name}
+                    </h2>
+
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${status.className}`}
                     >
-                      <item.icon className="h-5 w-5" />
-                      <span className="text-sm font-medium">{item.name}</span>
-                    </Link>
-                  ))}
-                </div>
-                <div className="absolute bottom-4 left-4 right-4">
-                  <button
-                    onClick={() => { setSidebarOpen(false); handleLogout(); }}
-                    disabled={logoutLoading}
-                    className="w-full text-sm text-red-400/60 hover:text-red-400 transition-colors px-4 py-2.5 rounded-xl hover:bg-red-500/10 text-left flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {logoutLoading ? (
-                      <svg className="animate-spin h-4 w-4 text-red-400/60" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                      </svg>
-                    ) : (
-                      <>
-                        <ArrowRightOnRectangleIcon className="h-4 w-4" />
-                        Logout
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* Main Content */}
-          <div className="flex-1 overflow-y-auto px-3 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-5 md:py-6">
-            <div className="max-w-4xl mx-auto">
-              {/* Header */}
-              <div className="bg-white/5 backdrop-blur-sm rounded-xl sm:rounded-2xl border border-white/10 p-4 sm:p-6 mb-4 sm:mb-6">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                  <div className="flex items-center gap-4">
-                    <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl bg-gradient-to-br from-purple-400 to-pink-400 flex items-center justify-center text-3xl sm:text-4xl">
-                      <BuildingOfficeIcon className="h-8 w-8 sm:h-10 sm:w-10 text-white" />
-                    </div>
-                    <div>
-                      <h1 className="text-xl sm:text-2xl font-bold text-white">{salon.name}</h1>
-                      <p className="text-sm text-blue-300/50">Editing salon details</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className={`px-3 py-1.5 rounded-full text-sm font-medium ${salon.status === "APPROVED" ? "bg-green-500/20 text-green-400" : salon.status === "REJECTED" ? "bg-red-500/20 text-red-400" : "bg-yellow-500/20 text-yellow-400"}`}>
-                      {salon.status === "APPROVED" ? "Approved" : salon.status === "REJECTED" ? "Rejected" : "Pending"}
+                      <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
+                      {status.label}
                     </span>
                   </div>
+
+                  <p className="mt-1 text-xs text-slate-500">
+                    Owned by {salon.ownerFullName || "Unknown Owner"}
+                  </p>
+
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    Salon ID: #{salon.id}
+                  </p>
                 </div>
               </div>
 
-              {/* Edit Form */}
-              <form onSubmit={handleUpdate} className="bg-white/5 backdrop-blur-sm rounded-xl sm:rounded-2xl border border-white/10 p-4 sm:p-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Basic Information */}
-                  <div className="md:col-span-2">
-                    <h2 className="text-sm font-semibold text-white mb-4 flex items-center gap-2">
-                      <BuildingOfficeIcon className="h-5 w-5 text-cyan-400" />
-                      Basic Information
-                    </h2>
-                  </div>
-
-                  <div>
-                    <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Salon Name *</label>
-                    <input
-                      type="text"
-                      name="name"
-                      value={formData.name}
-                      onChange={handleChange}
-                      required
-                      className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
-                      placeholder="Enter salon name"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Email</label>
-                    <input
-                      type="email"
-                      name="email"
-                      value={formData.email}
-                      onChange={handleChange}
-                      className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
-                      placeholder="Enter email"
-                    />
-                  </div>
-
-                  <div className="md:col-span-2">
-                    <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Description</label>
-                    <textarea
-                      name="description"
-                      value={formData.description}
-                      onChange={handleChange}
-                      rows={3}
-                      className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50 resize-none"
-                      placeholder="Enter salon description"
-                    />
-                  </div>
-
-                  {/* Contact Information */}
-                  <div className="md:col-span-2 mt-2">
-                    <h2 className="text-sm font-semibold text-white mb-4 flex items-center gap-2">
-                      <PhoneIcon className="h-5 w-5 text-cyan-400" />
-                      Contact Information
-                    </h2>
-                  </div>
-
-                  <div>
-                    <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Phone Number</label>
-                    <input
-                      type="text"
-                      name="phoneNumber"
-                      value={formData.phoneNumber}
-                      onChange={handleChange}
-                      className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
-                      placeholder="Enter phone number"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Website</label>
-                    <input
-                      type="url"
-                      name="website"
-                      value={formData.website}
-                      onChange={handleChange}
-                      className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
-                      placeholder="Enter website URL"
-                    />
-                  </div>
-
-                  {/* Address */}
-                  <div className="md:col-span-2 mt-2">
-                    <h2 className="text-sm font-semibold text-white mb-4 flex items-center gap-2">
-                      <MapPinIcon className="h-5 w-5 text-cyan-400" />
-                      Address
-                    </h2>
-                  </div>
-
-                  <div className="md:col-span-2">
-                    <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Address</label>
-                    <input
-                      type="text"
-                      name="address"
-                      value={formData.address}
-                      onChange={handleChange}
-                      className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
-                      placeholder="Enter street address"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">City</label>
-                    <input
-                      type="text"
-                      name="city"
-                      value={formData.city}
-                      onChange={handleChange}
-                      className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
-                      placeholder="Enter city"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">State/Region</label>
-                    <input
-                      type="text"
-                      name="state"
-                      value={formData.state}
-                      onChange={handleChange}
-                      className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
-                      placeholder="Enter state/region"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Country</label>
-                    <input
-                      type="text"
-                      name="country"
-                      value={formData.country}
-                      onChange={handleChange}
-                      className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
-                      placeholder="Enter country"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Postal Code</label>
-                    <input
-                      type="text"
-                      name="postalCode"
-                      value={formData.postalCode}
-                      onChange={handleChange}
-                      className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
-                      placeholder="Enter postal code"
-                    />
-                  </div>
-
-                  {/* Social Media */}
-                  <div className="md:col-span-2 mt-2">
-                    <h2 className="text-sm font-semibold text-white mb-4 flex items-center gap-2">
-                      <GlobeAltIcon className="h-5 w-5 text-cyan-400" />
-                      Social Media
-                    </h2>
-                  </div>
-
-                  <div>
-                    <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Facebook</label>
-                    <input
-                      type="text"
-                      name="facebook"
-                      value={formData.facebook}
-                      onChange={handleChange}
-                      className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
-                      placeholder="Enter Facebook URL"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Instagram</label>
-                    <input
-                      type="text"
-                      name="instagram"
-                      value={formData.instagram}
-                      onChange={handleChange}
-                      className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
-                      placeholder="Enter Instagram URL"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Twitter</label>
-                    <input
-                      type="text"
-                      name="twitter"
-                      value={formData.twitter}
-                      onChange={handleChange}
-                      className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
-                      placeholder="Enter Twitter URL"
-                    />
-                  </div>
-                </div>
-
-                {/* Actions */}
-                <div className="flex flex-col sm:flex-row gap-3 mt-6 pt-6 border-t border-white/10">
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="px-6 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-xl text-sm font-medium text-white hover:shadow-lg hover:shadow-cyan-500/30 transition-all hover:scale-[1.02] flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {saving ? (
-                      <>
-                        <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                        </svg>
-                        Saving...
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircleIcon className="h-4 w-4" />
-                        Save Changes
-                      </>
-                    )}
-                  </button>
-                  <Link
-                    href={`/dashboard/salons/${salonId}`}
-                    className="px-6 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white/60 hover:text-white hover:bg-white/10 transition-colors flex items-center justify-center gap-2"
-                  >
-                    Cancel
-                  </Link>
-                </div>
-              </form>
+              <div className="flex items-center gap-2 self-start rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 sm:self-center">
+                <InformationCircleIcon className="h-4 w-4 text-amber-600" />
+                <span className="text-xs font-medium text-amber-700">
+                  Editing salon profile
+                </span>
+              </div>
             </div>
           </div>
-        </div>
+
+          <div className="grid grid-cols-1 border-t border-slate-100 bg-slate-50/70 sm:grid-cols-3">
+            <div className="flex items-center gap-3 px-5 py-3.5 sm:border-r sm:border-slate-100">
+              <BuildingOfficeIcon className="h-4 w-4 text-slate-400" />
+              <div>
+                <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                  Business
+                </p>
+                <p className="mt-0.5 text-xs font-semibold text-slate-700">
+                  Salon
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 border-t border-slate-100 px-5 py-3.5 sm:border-r sm:border-t-0 sm:border-slate-100">
+              <EnvelopeIcon className="h-4 w-4 text-slate-400" />
+              <div className="min-w-0">
+                <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                  Email
+                </p>
+                <p className="mt-0.5 truncate text-xs font-semibold text-slate-700">
+                  {salon.email || "Not provided"}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 border-t border-slate-100 px-5 py-3.5 sm:border-t-0">
+              <ClockIcon className="h-4 w-4 text-slate-400" />
+              <div>
+                <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                  Current status
+                </p>
+                <p className="mt-0.5 text-xs font-semibold text-slate-700">
+                  {status.label}
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Form */}
+        <form onSubmit={handleUpdate} className="space-y-5">
+
+          {/* Basic Information */}
+          <FormSection
+            title="Basic Information"
+            description="Manage the salon's identity and general business information."
+            icon={<BuildingOfficeIcon className="h-5 w-5" />}
+          >
+            <div className="grid gap-5 sm:grid-cols-2">
+
+              <FormField
+                label="Salon Name"
+                htmlFor="name"
+                required
+                hint="The official name displayed to customers."
+              >
+                <input
+                  id="name"
+                  name="name"
+                  type="text"
+                  required
+                  maxLength={150}
+                  value={formData.name}
+                  onChange={handleChange}
+                  className={inputClass}
+                  placeholder="Enter salon name"
+                />
+              </FormField>
+
+              <FormField
+                label="Email Address"
+                htmlFor="email"
+                hint="Primary business contact email."
+              >
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  maxLength={254}
+                  value={formData.email}
+                  onChange={handleChange}
+                  className={inputClass}
+                  placeholder="salon@example.com"
+                />
+              </FormField>
+
+              <FormField
+                label="Salon Description"
+                htmlFor="description"
+                hint="A brief overview of the salon and its services."
+                className="sm:col-span-2"
+              >
+                <textarea
+                  id="description"
+                  name="description"
+                  rows={4}
+                  maxLength={2000}
+                  value={formData.description}
+                  onChange={handleChange}
+                  className={`${inputClass} resize-y`}
+                  placeholder="Describe the salon, its services and what makes it unique..."
+                />
+
+                <div className="mt-1 flex justify-end">
+                  <span className="text-[10px] text-slate-400">
+                    {formData.description.length}/2000 characters
+                  </span>
+                </div>
+              </FormField>
+            </div>
+          </FormSection>
+
+          {/* Contact Information */}
+          <FormSection
+            title="Contact Information"
+            description="Manage the contact channels customers can use to reach the salon."
+            icon={<PhoneIcon className="h-5 w-5" />}
+          >
+            <div className="grid gap-5 sm:grid-cols-2">
+
+              <FormField
+                label="Phone Number"
+                htmlFor="phoneNumber"
+                hint="Include the appropriate country code."
+              >
+                <input
+                  id="phoneNumber"
+                  name="phoneNumber"
+                  type="tel"
+                  maxLength={30}
+                  value={formData.phoneNumber}
+                  onChange={handleChange}
+                  className={inputClass}
+                  placeholder="+44 7000 000000"
+                />
+              </FormField>
+
+              <FormField
+                label="Website URL"
+                htmlFor="website"
+                hint="The salon's official website."
+              >
+                <div className="relative">
+                  <input
+                    id="website"
+                    name="website"
+                    type="url"
+                    maxLength={500}
+                    value={formData.website}
+                    onChange={handleChange}
+                    className={`${inputClass} pr-10`}
+                    placeholder="https://example.com"
+                  />
+
+                  {formData.website && (
+                    <a
+                      href={formData.website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Open salon website"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-indigo-600"
+                    >
+                      <ArrowTopRightOnSquareIcon className="h-4 w-4" />
+                    </a>
+                  )}
+                </div>
+              </FormField>
+            </div>
+          </FormSection>
+
+          {/* Address */}
+          <FormSection
+            title="Business Address"
+            description="Manage the registered or operating location of the salon."
+            icon={<MapPinIcon className="h-5 w-5" />}
+          >
+            <div className="grid gap-5 sm:grid-cols-2">
+
+              <FormField
+                label="Street Address"
+                htmlFor="address"
+                className="sm:col-span-2"
+              >
+                <input
+                  id="address"
+                  name="address"
+                  type="text"
+                  maxLength={250}
+                  value={formData.address}
+                  onChange={handleChange}
+                  className={inputClass}
+                  placeholder="Enter street address"
+                />
+              </FormField>
+
+              <FormField label="City" htmlFor="city">
+                <input
+                  id="city"
+                  name="city"
+                  type="text"
+                  maxLength={100}
+                  value={formData.city}
+                  onChange={handleChange}
+                  className={inputClass}
+                  placeholder="Enter city"
+                />
+              </FormField>
+
+              <FormField label="State / Region" htmlFor="state">
+                <input
+                  id="state"
+                  name="state"
+                  type="text"
+                  maxLength={100}
+                  value={formData.state}
+                  onChange={handleChange}
+                  className={inputClass}
+                  placeholder="Enter state or region"
+                />
+              </FormField>
+
+              <FormField label="Country" htmlFor="country">
+                <input
+                  id="country"
+                  name="country"
+                  type="text"
+                  maxLength={100}
+                  value={formData.country}
+                  onChange={handleChange}
+                  className={inputClass}
+                  placeholder="Enter country"
+                />
+              </FormField>
+
+              <FormField label="Postal Code" htmlFor="postalCode">
+                <input
+                  id="postalCode"
+                  name="postalCode"
+                  type="text"
+                  maxLength={20}
+                  value={formData.postalCode}
+                  onChange={handleChange}
+                  className={inputClass}
+                  placeholder="Enter postal code"
+                />
+              </FormField>
+
+              <div className="sm:col-span-2">
+                <div className="flex items-start gap-2 rounded-lg border border-blue-100 bg-blue-50/70 p-3">
+                  <InformationCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                  <p className="text-xs leading-5 text-blue-700">
+                    Ensure the address is accurate so customers can
+                    identify the salon's business location.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </FormSection>
+
+          {/* Social Media */}
+          <FormSection
+            title="Social Media Profiles"
+            description="Connect the salon's social media presence and online profiles."
+            icon={<GlobeAltIcon className="h-5 w-5" />}
+          >
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+
+              <FormField
+                label="Facebook"
+                htmlFor="facebook"
+                hint="Facebook profile or page URL."
+              >
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                    f
+                  </span>
+                  <input
+                    id="facebook"
+                    name="facebook"
+                    type="text"
+                    maxLength={500}
+                    value={formData.facebook}
+                    onChange={handleChange}
+                    className={`${inputClass} pl-9`}
+                    placeholder="Facebook profile URL"
+                  />
+                </div>
+              </FormField>
+
+              <FormField
+                label="Instagram"
+                htmlFor="instagram"
+                hint="Instagram profile URL or username."
+              >
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                    @
+                  </span>
+                  <input
+                    id="instagram"
+                    name="instagram"
+                    type="text"
+                    maxLength={500}
+                    value={formData.instagram}
+                    onChange={handleChange}
+                    className={`${inputClass} pl-9`}
+                    placeholder="Instagram profile"
+                  />
+                </div>
+              </FormField>
+
+              <FormField
+                label="Twitter / X"
+                htmlFor="twitter"
+                hint="Twitter or X profile URL."
+              >
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                    𝕏
+                  </span>
+                  <input
+                    id="twitter"
+                    name="twitter"
+                    type="text"
+                    maxLength={500}
+                    value={formData.twitter}
+                    onChange={handleChange}
+                    className={`${inputClass} pl-9`}
+                    placeholder="Twitter / X profile"
+                  />
+                </div>
+              </FormField>
+            </div>
+          </FormSection>
+
+          {/* Information note */}
+          <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <InformationCircleIcon className="mt-0.5 h-5 w-5 shrink-0 text-slate-400" />
+
+            <div>
+              <p className="text-xs font-semibold text-slate-700">
+                Before saving
+              </p>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                Review all changes carefully. Updated information will
+                be submitted to the system and associated with this
+                salon's profile.
+              </p>
+            </div>
+          </div>
+
+          {/* Sticky Action Bar */}
+          <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 bg-white/95 shadow-[0_-4px_20px_rgba(15,23,42,0.04)] backdrop-blur-md lg:left-[var(--sidebar-width,256px)]">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+
+              <div className="hidden items-center gap-2 sm:flex">
+                {isDirty ? (
+                  <>
+                    <span className="h-2 w-2 rounded-full bg-amber-500" />
+                    <span className="text-xs font-medium text-amber-700">
+                      Unsaved changes
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircleIcon className="h-4 w-4 text-emerald-500" />
+                    <span className="text-xs text-slate-500">
+                      All changes saved
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="ml-auto flex w-full items-center justify-end gap-2 sm:w-auto sm:gap-3">
+
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  disabled={!isDirty || saving}
+                  className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm"
+                >
+                  Discard Changes
+                </button>
+
+                <Link
+                  href={`/dashboard/salons/${salonId}`}
+                  className="hidden rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 sm:inline-flex"
+                >
+                  Cancel
+                </Link>
+
+                <button
+                  type="submit"
+                  disabled={saving || !isDirty || !formData.name.trim()}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 active:bg-indigo-800 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+                >
+                  {saving ? (
+                    <>
+                      <ArrowPathIcon className="h-4 w-4 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircleIcon className="h-4 w-4" />
+                      Save Changes
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </form>
       </div>
-    </div>
+    </DashboardLayout>
   );
 }

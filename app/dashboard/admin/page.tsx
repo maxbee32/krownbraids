@@ -1,15 +1,14 @@
-// app/dashboard/admin/page.tsx
+
 "use client";
-import { useState, useEffect } from "react";
+
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+
 import {
-  ChevronLeftIcon,
   UserIcon,
   EnvelopeIcon,
   KeyIcon,
   ShieldCheckIcon,
-  BuildingOfficeIcon,
   BellIcon,
   GlobeAltIcon,
   MoonIcon,
@@ -19,160 +18,378 @@ import {
   CheckCircleIcon,
   ArrowPathIcon,
   ExclamationTriangleIcon,
-  Cog6ToothIcon,
   CurrencyPoundIcon,
   ClockIcon,
   TrashIcon,
-  HomeIcon,
-  CalendarIcon,
-  UserGroupIcon,
-  TruckIcon,
-  ScissorsIcon,
   XMarkIcon,
-  Bars3Icon,
   ArrowRightOnRectangleIcon,
-  UserPlusIcon,
-  TagIcon,
-  CreditCardIcon,
+  ChevronRightIcon,
+  LockClosedIcon,
+  DevicePhoneMobileIcon,
+  FingerPrintIcon,
+  InformationCircleIcon,
+  CheckIcon,
+  EyeIcon,
+  EyeSlashIcon,
+  SparklesIcon,
 } from "@heroicons/react/24/outline";
-import ThreeScene from "../../components/ThreeScene";
+
+import DashboardLayout from "../../components/DashboardLayout";
+
+type AlertState = {
+  type: "success" | "error" | "info";
+  message: string;
+} | null;
+
+type AdminForm = {
+  fullName: string;
+  email: string;
+  phoneNumber: string;
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+};
+
+type TabId = "profile" | "security" | "preferences" | "notifications";
+
+const emptyForm: AdminForm = {
+  fullName: "",
+  email: "",
+  phoneNumber: "",
+  currentPassword: "",
+  newPassword: "",
+  confirmPassword: "",
+};
+
+const tabs: {
+  id: TabId;
+  label: string;
+  description: string;
+  icon: typeof UserIcon;
+}[] = [
+  {
+    id: "profile",
+    label: "Profile",
+    description: "Personal information and account details",
+    icon: UserIcon,
+  },
+  {
+    id: "security",
+    label: "Security",
+    description: "Password and account protection",
+    icon: ShieldCheckIcon,
+  },
+  {
+    id: "preferences",
+    label: "Preferences",
+    description: "Regional and display preferences",
+    icon: ComputerDesktopIcon,
+  },
+  {
+    id: "notifications",
+    label: "Notifications",
+    description: "Manage your notification preferences",
+    icon: BellIcon,
+  },
+];
+
+const notificationOptions = [
+  {
+    id: "bookings",
+    label: "New bookings",
+    description: "Receive updates when a customer makes a booking.",
+    icon: ClockIcon,
+  },
+  {
+    id: "salons",
+    label: "Salon registrations",
+    description: "Receive updates when a salon joins Krownbraids.",
+    icon: SparklesIcon,
+  },
+  {
+    id: "payments",
+    label: "Payment confirmations",
+    description: "Receive updates when payments are completed.",
+    icon: CurrencyPoundIcon,
+  },
+  {
+    id: "suppliers",
+    label: "Supplier updates",
+    description: "Receive updates about supplier activity.",
+    icon: DevicePhoneMobileIcon,
+  },
+  {
+    id: "system",
+    label: "System alerts",
+    description: "Receive important platform and security notifications.",
+    icon: ShieldCheckIcon,
+  },
+];
+
+const inputClass =
+  "w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-[13px] text-slate-800 outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
+
+const labelClass =
+  "mb-2 block text-[12px] font-semibold text-slate-600";
+
+const primaryButtonClass =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-[13px] font-semibold text-white shadow-sm shadow-indigo-600/20 transition-all hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-50";
+
+const secondaryButtonClass =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-[13px] font-semibold text-slate-600 transition-all hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 disabled:opacity-50";
+
+function SectionHeading({
+  eyebrow,
+  title,
+  description,
+  action,
+}: {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="mb-7 flex flex-col justify-between gap-4 border-b border-slate-100 pb-6 sm:flex-row sm:items-start">
+      <div className="min-w-0">
+        {eyebrow && (
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-600">
+            {eyebrow}
+          </p>
+        )}
+
+        <h2 className="text-xl font-bold tracking-tight text-slate-900">
+          {title}
+        </h2>
+
+        {description && (
+          <p className="mt-2 max-w-2xl text-[13px] leading-6 text-slate-500">
+            {description}
+          </p>
+        )}
+      </div>
+
+      {action && <div className="shrink-0">{action}</div>}
+    </div>
+  );
+}
+
+function SettingRow({
+  icon: Icon,
+  title,
+  description,
+  children,
+}: {
+  icon: typeof GlobeAltIcon;
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-start gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-100 bg-slate-50 text-slate-600">
+          <Icon className="h-[18px] w-[18px]" />
+        </div>
+
+        <div className="min-w-0">
+          <p className="text-[13px] font-semibold text-slate-900">{title}</p>
+          <p className="mt-1 max-w-md text-[12px] leading-5 text-slate-500">
+            {description}
+          </p>
+        </div>
+      </div>
+
+      <div className="w-full min-w-0 sm:w-64 sm:shrink-0">{children}</div>
+    </div>
+  );
+}
+
+function FormField({
+  label,
+  id,
+  children,
+  hint,
+}: {
+  label: string;
+  id: string;
+  children: ReactNode;
+  hint?: string;
+}) {
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id} className={labelClass}>
+        {label}
+      </label>
+      {children}
+      {hint && (
+        <p className="mt-1.5 text-[11px] leading-5 text-slate-400">{hint}</p>
+      )}
+    </div>
+  );
+}
+
+function Toggle({
+  enabled,
+  onChange,
+  label,
+}: {
+  enabled: boolean;
+  onChange: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={enabled}
+      aria-label={label}
+      onClick={onChange}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 ${
+        enabled ? "bg-indigo-600" : "bg-slate-300"
+      }`}
+    >
+      <span
+        className={`block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+          enabled ? "translate-x-5" : "translate-x-0"
+        }`}
+      />
+    </button>
+  );
+}
 
 export default function AdminPage() {
   const router = useRouter();
+
   const [loading, setLoading] = useState(true);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [adminData, setAdminData] = useState<any>({});
+  const [adminData, setAdminData] = useState<Record<string, any>>({});
+  const [activeTab, setActiveTab] = useState<TabId>("profile");
+
   const [isEditing, setIsEditing] = useState(false);
-  const [activeTab, setActiveTab] = useState("profile");
   const [logoutLoading, setLogoutLoading] = useState(false);
   const [changePasswordLoading, setChangePasswordLoading] = useState(false);
-  const [formData, setFormData] = useState({
-    fullName: "",
-    email: "",
-    phoneNumber: "",
-    currentPassword: "",
-    newPassword: "",
-    confirmPassword: "",
+  const [alert, setAlert] = useState<AlertState>(null);
+
+  const [formData, setFormData] = useState<AdminForm>(emptyForm);
+  const [originalFormData, setOriginalFormData] =
+    useState<AdminForm>(emptyForm);
+
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  const [notifications, setNotifications] = useState<Record<string, boolean>>({
+    bookings: true,
+    salons: true,
+    payments: true,
+    suppliers: true,
+    system: true,
   });
-  const [originalFormData, setOriginalFormData] = useState({
-    fullName: "",
-    email: "",
-    phoneNumber: "",
-    currentPassword: "",
-    newPassword: "",
-    confirmPassword: "",
-  });
-  const [alert, setAlert] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
 
-  // Navigation items - Standard left pane
-  const navItems = [
-    { name: "Dashboard", icon: HomeIcon, href: "/dashboard", current: false },
-    { name: "Bookings", icon: CalendarIcon, href: "/dashboard/bookings", current: false },
-    { name: "Salons", icon: BuildingOfficeIcon, href: "/dashboard/salons", current: false },
-    { name: "Suppliers", icon: TruckIcon, href: "/dashboard/suppliers", current: false },
-    { name: "Customers", icon: UserGroupIcon, href: "/dashboard/customers", current: false },
-    { name: "Users", icon: UserPlusIcon, href: "/dashboard/users", current: false },
-    { name: "Categories", icon: TagIcon, href: "/dashboard/categories", current: false },
-    { name: "Subscriptions", icon: CreditCardIcon, href: "/dashboard/subscriptions", current: false },
-    { name: "Admin", icon: Cog6ToothIcon, href: "/dashboard/admin", current: true },
-  ];
+  const [region, setRegion] = useState("uk");
+  const [currency, setCurrency] = useState("gbp");
+  const [timezone, setTimezone] = useState("Europe/London");
+  const [theme, setTheme] = useState<"light" | "dark">("light");
 
-  // Admin settings tabs
-  const tabs = [
-    { id: "profile", label: "Profile", icon: UserIcon },
-    { id: "security", label: "Security", icon: ShieldCheckIcon },
-    { id: "preferences", label: "Preferences", icon: Cog6ToothIcon },
-    { id: "notifications", label: "Notifications", icon: BellIcon },
-  ];
+  const showAlert = (
+    type: NonNullable<AlertState>["type"],
+    message: string
+  ) => {
+    setAlert({ type, message });
+    window.setTimeout(() => setAlert(null), 5000);
+  };
 
-  // Fetch profile data from backend
+  const applyProfileData = (data: Record<string, any>) => {
+    setAdminData(data);
+
+    const nextForm: AdminForm = {
+      fullName: data.fullName || data.name || "Admin User",
+      email: data.email || "admin@krownbraids.com",
+      phoneNumber: data.phoneNumber || "",
+      currentPassword: "",
+      newPassword: "",
+      confirmPassword: "",
+    };
+
+    setFormData(nextForm);
+    setOriginalFormData(nextForm);
+  };
+
   const fetchProfile = async () => {
     try {
-      const token = localStorage.getItem('adminToken');
-      if (!token) return;
-      
+      const token = localStorage.getItem("adminToken");
+
+      if (!token) {
+        router.push("/");
+        return;
+      }
+
       const response = await fetch("/api/auth/profile", {
         method: "GET",
-        headers: {
-          "Authorization": `Bearer ${token}`,
-        },
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
       });
+
+      if (response.status === 401 || response.status === 403) {
+        localStorage.removeItem("adminToken");
+        localStorage.removeItem("adminRefreshToken");
+        localStorage.removeItem("adminData");
+        router.push("/");
+        return;
+      }
 
       if (response.ok) {
         const data = await response.json();
-        setAdminData(data);
-        const newFormData = {
-          fullName: data.fullName || "Admin User",
-          email: data.email || "admin@krownbraids.com",
-          phoneNumber: data.phoneNumber || "+44 20 1234 5678",
-          currentPassword: "",
-          newPassword: "",
-          confirmPassword: "",
-        };
-        setFormData(newFormData);
-        setOriginalFormData(newFormData);
-        localStorage.setItem('adminData', JSON.stringify(data));
+        applyProfileData(data);
+        localStorage.setItem("adminData", JSON.stringify(data));
       }
     } catch (error) {
       console.error("Fetch profile error:", error);
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    const token = localStorage.getItem('adminToken');
+    const token = localStorage.getItem("adminToken");
+
     if (!token) {
       router.push("/");
+      setLoading(false);
       return;
     }
-    
-    const storedData = localStorage.getItem('adminData');
+
+    const storedData = localStorage.getItem("adminData");
+
     if (storedData) {
       try {
-        const parsed = JSON.parse(storedData);
-        setAdminData(parsed);
-        const newFormData = {
-          fullName: parsed.fullName || "Admin User",
-          email: parsed.email || "admin@krownbraids.com",
-          phoneNumber: parsed.phoneNumber || "+44 20 1234 5678",
-          currentPassword: "",
-          newPassword: "",
-          confirmPassword: "",
-        };
-        setFormData(newFormData);
-        setOriginalFormData(newFormData);
+        applyProfileData(JSON.parse(storedData));
       } catch (error) {
         console.error("Error parsing admin data:", error);
       }
     }
-    
-    fetchProfile();
-    setLoading(false);
+
+    void fetchProfile();
+
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
-  const showAlert = (type: 'success' | 'error' | 'info', message: string) => {
-    setAlert({ type, message });
-    setTimeout(() => setAlert(null), 5000);
-  };
-
   const validatePassword = (password: string) => {
-    const errors = [];
+    const errors: string[] = [];
+
     if (password.length < 8) errors.push("at least 8 characters");
     if (!/[A-Z]/.test(password)) errors.push("one uppercase letter");
     if (!/[a-z]/.test(password)) errors.push("one lowercase letter");
     if (!/[0-9]/.test(password)) errors.push("one number");
-    if (!/[!@#$%^&*(),.?":{}|<>]/.test(password)) errors.push("one special character");
+    if (!/[!@#$%^&*(),.?":{}|<>]/.test(password)) {
+      errors.push("one special character");
+    }
+
     return errors;
   };
 
   const handleEditClick = () => {
-    setOriginalFormData({
-      fullName: formData.fullName,
-      email: formData.email,
-      phoneNumber: formData.phoneNumber,
-      currentPassword: "",
-      newPassword: "",
-      confirmPassword: "",
-    });
+    setOriginalFormData({ ...formData });
     setIsEditing(true);
   };
 
@@ -181,84 +398,101 @@ export default function AdminPage() {
     setIsEditing(false);
   };
 
-  const hasChanges = () => {
-    const nameChanged = formData.fullName !== originalFormData.fullName;
-    const phoneChanged = formData.phoneNumber !== originalFormData.phoneNumber;
-    return nameChanged || phoneChanged;
-  };
+  const handleUpdateProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
 
-  const handleUpdateProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (!hasChanges()) {
-      showAlert('info', 'No changes to save. Please make a change before saving.');
+    const hasChanges =
+      formData.fullName.trim() !== originalFormData.fullName.trim() ||
+      formData.phoneNumber.trim() !== originalFormData.phoneNumber.trim();
+
+    if (!formData.fullName.trim()) {
+      showAlert("error", "Please enter your full name.");
       return;
     }
-    
+
+    if (!hasChanges) {
+      showAlert("info", "No changes to save.");
+      return;
+    }
+
     try {
-      const token = localStorage.getItem('adminToken');
-      
+      const token = localStorage.getItem("adminToken");
+
+      if (!token) {
+        router.push("/");
+        return;
+      }
+
       const response = await fetch("/api/auth/profile", {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          fullName: formData.fullName,
-          phoneNumber: formData.phoneNumber,
+          fullName: formData.fullName.trim(),
+          phoneNumber: formData.phoneNumber.trim(),
         }),
       });
 
-      let data;
-      try {
-        data = await response.json();
-      } catch (parseError) {
-        showAlert('error', 'Server error. Please try again.');
+      const data = await response.json().catch(() => null);
+
+      if (!data) {
+        showAlert("error", "Server error. Please try again.");
+        return;
+      }
+
+      if (response.status === 401 || response.status === 403) {
+        localStorage.removeItem("adminToken");
+        localStorage.removeItem("adminRefreshToken");
+        localStorage.removeItem("adminData");
+        router.push("/");
         return;
       }
 
       if (response.ok) {
-        showAlert('success', data.message || 'Profile updated successfully!');
-        setIsEditing(false);
-        
-        const updatedData = { 
-          ...adminData, 
-          fullName: formData.fullName, 
-          phoneNumber: formData.phoneNumber 
+        const updatedData = {
+          ...adminData,
+          fullName: formData.fullName.trim(),
+          phoneNumber: formData.phoneNumber.trim(),
         };
-        localStorage.setItem('adminData', JSON.stringify(updatedData));
+
+        localStorage.setItem("adminData", JSON.stringify(updatedData));
         setAdminData(updatedData);
         setOriginalFormData({ ...formData });
+        setIsEditing(false);
+
+        showAlert("success", data.message || "Profile updated successfully.");
       } else {
-        showAlert('error', data.message || 'Failed to update profile');
+        showAlert("error", data.message || "Failed to update profile.");
       }
     } catch (error) {
       console.error("Update profile error:", error);
-      if (error instanceof Error && error.message === "Failed to fetch") {
-        showAlert('error', 'Cannot connect to server. Please check your connection.');
-      } else {
-        showAlert('error', 'An unexpected error occurred. Please try again.');
-      }
+
+      showAlert(
+        "error",
+        error instanceof Error && error.message === "Failed to fetch"
+          ? "Cannot connect to server. Please check your connection."
+          : "An unexpected error occurred. Please try again."
+      );
     }
   };
 
-  const handleChangePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
+  const handleChangePassword = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
     if (formData.newPassword !== formData.confirmPassword) {
-      showAlert('error', 'New passwords do not match');
-      return;
-    }
-    
-    if (formData.newPassword.length < 8) {
-      showAlert('error', 'Password must be at least 8 characters');
+      showAlert("error", "New passwords do not match.");
       return;
     }
 
     const passwordErrors = validatePassword(formData.newPassword);
+
     if (passwordErrors.length > 0) {
-      showAlert('error', `Password must contain: ${passwordErrors.join(", ")}`);
+      showAlert(
+        "error",
+        `Password must contain: ${passwordErrors.join(", ")}.`
+      );
       return;
     }
 
@@ -266,13 +500,18 @@ export default function AdminPage() {
     setAlert(null);
 
     try {
-      const token = localStorage.getItem('adminToken');
-      
+      const token = localStorage.getItem("adminToken");
+
+      if (!token) {
+        router.push("/");
+        return;
+      }
+
       const response = await fetch("/api/auth/change-password", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           oldPassword: formData.currentPassword,
@@ -280,36 +519,46 @@ export default function AdminPage() {
         }),
       });
 
-      let data;
-      try {
-        data = await response.json();
-      } catch (parseError) {
-        showAlert('error', 'Server error. Please try again later.');
-        setChangePasswordLoading(false);
+      const data = await response.json().catch(() => null);
+
+      if (!data) {
+        showAlert("error", "Server error. Please try again later.");
+        return;
+      }
+
+      if (response.status === 401 || response.status === 403) {
+        localStorage.removeItem("adminToken");
+        localStorage.removeItem("adminRefreshToken");
+        localStorage.removeItem("adminData");
+        router.push("/");
         return;
       }
 
       if (response.ok) {
-        showAlert('success', data.message || 'Password changed successfully!');
-        setFormData({
-          ...formData,
+        setFormData((current) => ({
+          ...current,
           currentPassword: "",
           newPassword: "",
           confirmPassword: "",
-        });
-        setChangePasswordLoading(false);
+        }));
+
+        showAlert("success", data.message || "Password changed successfully.");
       } else {
-        const errorMessage = data.message || data.error || "Failed to change password";
-        showAlert('error', errorMessage);
-        setChangePasswordLoading(false);
+        showAlert(
+          "error",
+          data.message || data.error || "Failed to change password."
+        );
       }
     } catch (error) {
       console.error("Change password error:", error);
-      if (error instanceof Error && error.message === "Failed to fetch") {
-        showAlert('error', 'Cannot connect to server. Please check your network connection.');
-      } else {
-        showAlert('error', 'An unexpected error occurred. Please try again.');
-      }
+
+      showAlert(
+        "error",
+        error instanceof Error && error.message === "Failed to fetch"
+          ? "Cannot connect to server. Please check your network connection."
+          : "An unexpected error occurred. Please try again."
+      );
+    } finally {
       setChangePasswordLoading(false);
     }
   };
@@ -318,14 +567,12 @@ export default function AdminPage() {
     setLogoutLoading(true);
 
     try {
-      const token = localStorage.getItem('adminToken');
-      
+      const token = localStorage.getItem("adminToken");
+
       if (token) {
         const response = await fetch("/api/auth/logout", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token }),
         });
 
@@ -335,517 +582,867 @@ export default function AdminPage() {
       }
     } catch (error) {
       console.error("Logout error:", error);
+    } finally {
+      localStorage.removeItem("adminToken");
+      localStorage.removeItem("adminRefreshToken");
+      localStorage.removeItem("adminData");
+      router.push("/");
     }
-
-    localStorage.removeItem('adminToken');
-    localStorage.removeItem('adminData');
-    router.push("/");
   };
+
+  const displayName =
+    adminData.fullName || adminData.name || "Admin User";
+
+  const initials = displayName
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part: string) => part[0])
+    .join("")
+    .toUpperCase();
+
+  const activeTabInfo = tabs.find((tab) => tab.id === activeTab)!;
+  const ActiveTabIcon = activeTabInfo.icon;
+
+  const enabledNotificationCount = Object.values(notifications).filter(
+    Boolean
+  ).length;
 
   if (loading) {
     return (
-      <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-gradient-to-br from-blue-950 via-indigo-900 to-blue-950">
-        <ThreeScene />
-        <div className="relative z-10 flex flex-col items-center gap-4">
-          <div className="h-12 w-12 animate-spin rounded-full border-4 border-blue-500/30 border-t-blue-500"></div>
-          <p className="text-sm text-blue-300/60">Loading admin settings...</p>
+      <DashboardLayout
+        title="Admin Settings"
+        description="Manage your administrator account and workspace preferences."
+      >
+        <div className="flex min-h-[55vh] w-full items-center justify-center">
+          <div className="flex flex-col items-center gap-3">
+            <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-slate-200 border-t-indigo-600" />
+            <p className="text-[13px] font-medium text-slate-500">
+              Loading administrator settings...
+            </p>
+          </div>
         </div>
-      </div>
+      </DashboardLayout>
     );
   }
 
   return (
-    <div className="h-screen flex flex-col bg-gradient-to-br from-blue-950 via-indigo-900 to-blue-950 overflow-hidden">
-      <ThreeScene />
+    <DashboardLayout
+      title="Admin Settings"
+      description="Manage your administrator profile, security and workspace preferences."
+      action={
+        <button
+          type="button"
+          onClick={handleLogout}
+          disabled={logoutLoading}
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[12px] font-semibold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+        >
+          <ArrowRightOnRectangleIcon className="h-4 w-4" />
+          {logoutLoading ? "Logging out..." : "Sign out"}
+        </button>
+      }
+    >
+      {/* FIX 1: Do not use min-h-screen inside the dashboard scroll container. */}
+      <div className="w-full min-w-0 bg-slate-50/70">
+        <div className="w-full min-w-0 space-y-5 p-1 sm:p-2">
+          {/* Page introduction */}
+          <div className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:p-6">
+            <div className="flex min-w-0 items-start gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+                <ComputerDesktopIcon className="h-6 w-6" />
+              </div>
 
-      <div className="relative z-10 flex flex-col h-full">
-        {/* Top Navigation */}
-        <div className="flex items-center justify-between px-3 sm:px-4 md:px-6 lg:px-8 py-2.5 sm:py-3 bg-white/5 backdrop-blur-md border-b border-white/10 flex-shrink-0">
-          <div className="flex items-center gap-2 sm:gap-3">
-            <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="lg:hidden text-white/60 hover:text-white transition-colors p-1"
-            >
-              <Bars3Icon className="h-5 w-5 sm:h-6 sm:w-6" />
-            </button>
-            <Link href="/dashboard" className="text-white/60 hover:text-white transition-colors">
-              <ChevronLeftIcon className="h-5 w-5 sm:h-6 sm:w-6" />
-            </Link>
-            <div className="flex items-center gap-2">
-              <ScissorsIcon className="h-6 w-6 sm:h-7 sm:w-8 text-cyan-400" />
-              <div>
-                <h1 className="text-sm sm:text-base md:text-lg font-bold text-white">KROWNBRAIDS</h1>
-                <p className="hidden xs:block text-[8px] sm:text-[9px] md:text-[10px] text-blue-300/50 tracking-widest uppercase">Admin Settings</p>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-lg font-bold tracking-tight text-slate-900">
+                    Account & workspace settings
+                  </h1>
+                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                    ADMINISTRATOR
+                  </span>
+                </div>
+
+                <p className="mt-1 max-w-2xl text-[12px] leading-5 text-slate-500">
+                  Manage your account details, protect your access and
+                  configure your Krownbraids workspace.
+                </p>
               </div>
             </div>
-          </div>
-          <div className="flex items-center gap-2 sm:gap-3 md:gap-4">
-            <div className="flex items-center gap-1.5 sm:gap-2 bg-white/10 rounded-full px-2 sm:px-3 py-1 sm:py-1.5 border border-white/10">
-              <UserIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-blue-300/50" />
-              <span className="text-xs sm:text-sm text-white/80 hidden xs:inline">{adminData.name || "Admin"}</span>
+
+            <div className="flex shrink-0 items-center gap-2 self-start rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 sm:self-center">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              <span className="text-[11px] font-semibold text-slate-600">
+                Account active
+              </span>
             </div>
-            <button
-              onClick={handleLogout}
-              disabled={logoutLoading}
-              className="text-xs sm:text-sm text-white/60 hover:text-white transition-colors px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg hover:bg-white/10 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+          </div>
+
+          {/* Alert */}
+          {alert && (
+            <div
+              role="status"
+              className={`flex min-w-0 items-start gap-3 rounded-xl border p-4 ${
+                alert.type === "success"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : alert.type === "info"
+                  ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                  : "border-red-200 bg-red-50 text-red-800"
+              }`}
             >
-              {logoutLoading ? (
-                <svg className="animate-spin h-3.5 w-3.5 text-white/60" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
+              {alert.type === "success" ? (
+                <CheckCircleIcon className="mt-0.5 h-5 w-5 shrink-0" />
               ) : (
-                <>
-                  <ArrowRightOnRectangleIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  Logout
-                </>
+                <ExclamationTriangleIcon className="mt-0.5 h-5 w-5 shrink-0" />
               )}
-            </button>
-          </div>
-        </div>
 
-        <div className="flex flex-1 overflow-hidden">
-          {/* Left Sidebar - Sticky/Fixed */}
-          <div className="hidden lg:block w-56 xl:w-64 border-r border-white/10 bg-gradient-to-b from-blue-950/50 to-indigo-950/50 backdrop-blur-sm flex-shrink-0 overflow-y-auto p-3 xl:p-4 space-y-1">
-            {navItems.map((item) => {
-              const IconComponent = item.icon;
-              return (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  className={`flex items-center gap-3 px-3 xl:px-4 py-2.5 rounded-xl transition-all duration-200 text-sm ${
-                    item.current
-                      ? "bg-white/10 text-white border border-white/20"
-                      : "text-blue-300/60 hover:text-white hover:bg-white/5"
-                  }`}
-                >
-                  <IconComponent className="h-5 w-5 flex-shrink-0" />
-                  <span className="font-medium">{item.name}</span>
-                  {item.current && (
-                    <span className="ml-auto h-1.5 w-1.5 rounded-full bg-cyan-400" />
-                  )}
-                </Link>
-              );
-            })}
-          </div>
+              <span className="min-w-0 text-[13px] font-medium leading-5">
+                {alert.message}
+              </span>
 
-          {/* Mobile Sidebar */}
-          {sidebarOpen && (
-            <>
-              <div
-                className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-                onClick={() => setSidebarOpen(false)}
-              />
-              <div className="fixed left-0 top-0 h-full w-[280px] bg-gradient-to-b from-blue-950 to-indigo-950 z-50 lg:hidden p-4 border-r border-white/10 overflow-y-auto">
-                <div className="flex items-center justify-between mb-6">
-                  <div className="flex items-center gap-2">
-                    <ScissorsIcon className="h-6 w-6 text-cyan-400" />
-                    <span className="text-sm font-bold text-white">KROWNBRAIDS</span>
-                  </div>
-                  <button
-                    onClick={() => setSidebarOpen(false)}
-                    className="text-white/60 hover:text-white transition-colors"
-                  >
-                    <XMarkIcon className="h-6 w-6" />
-                  </button>
-                </div>
-                <div className="space-y-1">
-                  {navItems.map((item) => {
-                    const IconComponent = item.icon;
-                    return (
-                      <Link
-                        key={item.name}
-                        href={item.href}
-                        onClick={() => setSidebarOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-200 ${
-                          item.current
-                            ? "bg-white/10 text-white border border-white/20"
-                            : "text-blue-300/60 hover:text-white hover:bg-white/5"
-                        }`}
-                      >
-                        <IconComponent className="h-5 w-5" />
-                        <span className="text-sm font-medium">{item.name}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-                <div className="absolute bottom-4 left-4 right-4">
-                  <button
-                    onClick={() => {
-                      setSidebarOpen(false);
-                      handleLogout();
-                    }}
-                    disabled={logoutLoading}
-                    className="w-full text-sm text-red-400/60 hover:text-red-400 transition-colors px-4 py-2.5 rounded-xl hover:bg-red-500/10 text-left flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {logoutLoading ? (
-                      <svg className="animate-spin h-4 w-4 text-red-400/60" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                      </svg>
-                    ) : (
-                      <>
-                        <ArrowRightOnRectangleIcon className="h-4 w-4" />
-                        Logout
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </>
+              <button
+                type="button"
+                onClick={() => setAlert(null)}
+                className="ml-auto shrink-0 rounded-lg p-1 opacity-60 transition hover:bg-black/5 hover:opacity-100"
+                aria-label="Dismiss notification"
+              >
+                <XMarkIcon className="h-4 w-4" />
+              </button>
+            </div>
           )}
 
-          {/* Main Content - Scrollable */}
-          <div className="flex-1 overflow-y-auto px-3 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-5 md:py-6">
-            {/* Alert */}
-            {alert && (
-              <div className={`mb-4 p-3 rounded-xl flex items-center gap-3 ${
-                alert.type === 'success' 
-                  ? 'bg-green-500/20 border border-green-400/30 text-green-400'
-                  : alert.type === 'info'
-                  ? 'bg-blue-500/20 border border-blue-400/30 text-blue-400'
-                  : 'bg-red-500/20 border border-red-400/30 text-red-400'
-              }`}>
-                {alert.type === 'success' ? (
-                  <CheckCircleIcon className="h-5 w-5" />
-                ) : (
-                  <ExclamationTriangleIcon className="h-5 w-5" />
-                )}
-                <span className="text-sm">{alert.message}</span>
-              </div>
-            )}
+          {/* FIX 2: Start with one column, then add the sidebar at lg. */}
+          <div className="grid w-full min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)] 2xl:grid-cols-[285px_minmax(0,1fr)]">
+            {/* Sidebar */}
+            <aside className="w-full min-w-0 space-y-4">
+              <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div className="h-20 bg-gradient-to-r from-indigo-700 via-indigo-600 to-violet-600" />
 
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-              {/* Profile Sidebar */}
-              <div className="lg:col-span-1">
-                <div className="bg-white/5 backdrop-blur-sm rounded-xl sm:rounded-2xl border border-white/10 p-4 text-center mb-4">
-                  <div className="h-20 w-20 mx-auto rounded-full bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center text-2xl font-bold text-white shadow-lg shadow-blue-500/20">
-                    {adminData.name?.charAt(0) || "A"}
+                <div className="-mt-9 px-5 pb-5">
+                  <div className="flex h-[66px] w-[66px] items-center justify-center rounded-2xl border-4 border-white bg-indigo-50 text-xl font-bold text-indigo-700 shadow-sm">
+                    {initials || "A"}
                   </div>
-                  <h3 className="text-sm font-semibold text-white mt-3">{adminData.fullName || "Admin User"}</h3>
-                  <p className="text-xs text-blue-300/50">{adminData.email || "admin@krownbraids.com"}</p>
-                  <div className="mt-2 flex items-center justify-center gap-1">
-                    <ShieldCheckIcon className="h-3.5 w-3.5 text-cyan-400" />
-                    <span className="text-xs text-cyan-400">Super Admin</span>
+
+                  <div className="mt-3 min-w-0">
+                    <h2 className="truncate text-[15px] font-bold text-slate-900">
+                      {displayName}
+                    </h2>
+
+                    <p className="mt-1 truncate text-[12px] text-slate-500">
+                      {adminData.email || "admin@krownbraids.com"}
+                    </p>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-100 bg-indigo-50 px-2.5 py-1 text-[10px] font-bold text-indigo-700">
+                        <ShieldCheckIcon className="h-3.5 w-3.5" />
+                        Super Admin
+                      </span>
+
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        Active
+                      </span>
+                    </div>
                   </div>
                 </div>
+              </section>
 
-                <div className="bg-white/5 backdrop-blur-sm rounded-xl sm:rounded-2xl border border-white/10 p-2">
+              {/* Navigation */}
+              <section className="rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+                <div className="px-3 pb-3 pt-2">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                    Account management
+                  </p>
+                </div>
+
+                <nav className="space-y-1" aria-label="Admin settings">
                   {tabs.map((tab) => {
-                    const IconComponent = tab.icon;
+                    const Icon = tab.icon;
+                    const selected = activeTab === tab.id;
+
                     return (
                       <button
                         key={tab.id}
+                        type="button"
                         onClick={() => setActiveTab(tab.id)}
-                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all duration-200 ${
-                          activeTab === tab.id
-                            ? "bg-white/10 text-white border border-white/20"
-                            : "text-blue-300/60 hover:text-white hover:bg-white/5"
+                        aria-current={selected ? "page" : undefined}
+                        className={`group flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-3 text-left transition-all ${
+                          selected
+                            ? "bg-indigo-50 text-indigo-700"
+                            : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                         }`}
                       >
-                        <IconComponent className="h-4 w-4" />
-                        {tab.label}
+                        <div
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                            selected
+                              ? "bg-white text-indigo-600 shadow-sm"
+                              : "bg-slate-50 text-slate-400 group-hover:bg-white group-hover:text-slate-600"
+                          }`}
+                        >
+                          <Icon className="h-[18px] w-[18px]" />
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[12px] font-bold">{tab.label}</p>
+                          <p
+                            className={`mt-0.5 text-[10px] leading-4 ${
+                              selected ? "text-indigo-600/70" : "text-slate-400"
+                            }`}
+                          >
+                            {tab.description}
+                          </p>
+                        </div>
+
+                        <ChevronRightIcon
+                          className={`h-4 w-4 shrink-0 transition ${
+                            selected
+                              ? "text-indigo-500"
+                              : "text-slate-300 group-hover:text-slate-500"
+                          }`}
+                        />
                       </button>
                     );
                   })}
+                </nav>
+              </section>
+
+              {/* Account status */}
+              <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                    <LockClosedIcon className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-[12px] font-bold text-slate-800">
+                      Account protection
+                    </p>
+                    <p className="text-[10px] text-slate-400">
+                      Security overview
+                    </p>
+                  </div>
                 </div>
 
-                <div className="bg-white/5 backdrop-blur-sm rounded-xl sm:rounded-2xl border border-red-500/20 p-4 mt-4">
-                  <h4 className="text-xs font-semibold text-red-400 uppercase tracking-wider">Danger Zone</h4>
-                  <button className="w-full mt-2 px-3 py-2 text-sm text-red-400/60 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors flex items-center gap-2">
-                    <TrashIcon className="h-4 w-4" />
-                    Deactivate Account
-                  </button>
+                <div className="mt-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-slate-500">
+                      Password protection
+                    </span>
+                    <span className="text-[10px] font-semibold text-emerald-600">
+                      Enabled
+                    </span>
+                  </div>
+
+                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                    <div className="h-full w-full rounded-full bg-emerald-500" />
+                  </div>
+
+                  <p className="text-[10px] leading-5 text-slate-400">
+                    Keep your password private and update it regularly.
+                  </p>
+                </div>
+              </section>
+
+              {/* Danger zone */}
+              <section className="rounded-2xl border border-red-100 bg-white p-4 shadow-sm">
+                <div className="flex items-center gap-2 text-red-700">
+                  <TrashIcon className="h-4 w-4" />
+                  <h3 className="text-[12px] font-bold">Danger zone</h3>
+                </div>
+
+                <p className="mt-2 text-[11px] leading-5 text-slate-500">
+                  Account deactivation is restricted. Contact your platform
+                  owner if you need this action.
+                </p>
+
+                <div className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-2.5 py-1.5 text-[10px] font-semibold text-red-600">
+                  <LockClosedIcon className="h-3 w-3" />
+                  Deactivation restricted
+                </div>
+              </section>
+            </aside>
+
+            {/* FIX 3: Use section instead of nesting another main element. */}
+            <section className="w-full min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              {/* Panel header */}
+              <div className="border-b border-slate-100 px-5 py-4 sm:px-7">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                    <ActiveTabIcon className="h-5 w-5" />
+                  </div>
+
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-bold text-slate-900">
+                      {activeTabInfo.label}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      {activeTabInfo.description}
+                    </p>
+                  </div>
                 </div>
               </div>
 
-              {/* Main Content Area */}
-              <div className="lg:col-span-3">
-                <div className="bg-white/5 backdrop-blur-sm rounded-xl sm:rounded-2xl border border-white/10 p-4 sm:p-6">
-                  {/* Profile Tab */}
-                  {activeTab === "profile" && (
-                    <div>
-                      <h3 className="text-lg font-semibold text-white mb-4">Profile Information</h3>
-                      <form onSubmit={handleUpdateProfile} className="space-y-4">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <div>
-                            <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Full Name</label>
-                            <div className="relative">
-                              <UserIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-blue-300/30" />
-                              <input
-                                type="text"
-                                value={formData.fullName}
-                                onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                                disabled={!isEditing}
-                                className="w-full bg-white/5 border border-white/10 rounded-lg sm:rounded-xl px-10 py-2 sm:py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50 disabled:opacity-50"
-                              />
-                            </div>
-                          </div>
-                          <div>
-                            <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Email Address</label>
-                            <div className="relative">
-                              <EnvelopeIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-blue-300/30" />
-                              <input
-                                type="email"
-                                value={formData.email}
-                                disabled
-                                className="w-full bg-white/5 border border-white/10 rounded-lg sm:rounded-xl px-10 py-2 sm:py-2.5 text-sm text-white/60 placeholder:text-blue-300/30 cursor-not-allowed"
-                              />
-                            </div>
-                          </div>
-                          <div>
-                            <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Phone Number</label>
-                            <div className="relative">
-                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-blue-300/30 text-sm">+44</span>
-                              <input
-                                type="tel"
-                                value={formData.phoneNumber}
-                                onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
-                                disabled={!isEditing}
-                                className="w-full bg-white/5 border border-white/10 rounded-lg sm:rounded-xl pl-12 pr-3 py-2 sm:py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50 disabled:opacity-50"
-                              />
-                            </div>
-                          </div>
-                          <div>
-                            <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Role</label>
-                            <div className="relative">
-                              <ShieldCheckIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-blue-300/30" />
-                              <input
-                                type="text"
-                                value="Super Admin"
-                                disabled
-                                className="w-full bg-white/5 border border-white/10 rounded-lg sm:rounded-xl px-10 py-2 sm:py-2.5 text-sm text-white/60 placeholder:text-blue-300/30 cursor-not-allowed"
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex gap-3">
-                          {!isEditing ? (
-                            <button
-                              type="button"
-                              onClick={handleEditClick}
-                              className="px-4 py-2 bg-white/10 border border-white/20 rounded-lg text-sm font-medium text-white hover:bg-white/20 transition-colors flex items-center gap-2"
-                            >
-                              <PencilSquareIcon className="h-4 w-4" />
-                              Edit Profile
-                            </button>
-                          ) : (
-                            <>
-                              <button
-                                type="submit"
-                                className="px-4 py-2 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-lg text-sm font-medium text-white shadow-lg hover:shadow-cyan-500/30 transition-all hover:scale-[1.02] flex items-center gap-2"
-                              >
-                                <CheckCircleIcon className="h-4 w-4" />
-                                Save Changes
-                              </button>
-                              <button
-                                type="button"
-                                onClick={handleCancelEdit}
-                                className="px-4 py-2 bg-white/5 border border-white/10 rounded-lg text-sm font-medium text-white/60 hover:text-white transition-colors"
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </form>
-
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 sm:mt-8 pt-6 border-t border-white/10">
-                        <div>
-                          <p className="text-xs text-blue-300/50">Account Created</p>
-                          <p className="text-sm font-medium text-white">15 Jan 2026</p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-blue-300/50">Last Login</p>
-                          <p className="text-sm font-medium text-white">Today, 10:30 AM</p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-blue-300/50">Admin Level</p>
-                          <p className="text-sm font-medium text-white">Full Access</p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-blue-300/50">Actions</p>
-                          <button className="text-sm font-medium text-cyan-400 hover:text-cyan-300 transition-colors">
-                            View Activity Log
+              <div className="min-w-0 p-5 sm:p-7">
+                {/* PROFILE */}
+                {activeTab === "profile" && (
+                  <>
+                    <SectionHeading
+                      eyebrow="Your account"
+                      title="Profile information"
+                      description="Review and update the personal information associated with your administrator account."
+                      action={
+                        !isEditing ? (
+                          <button
+                            type="button"
+                            onClick={handleEditClick}
+                            className={secondaryButtonClass}
+                          >
+                            <PencilSquareIcon className="h-4 w-4" />
+                            Edit profile
                           </button>
+                        ) : null
+                      }
+                    />
+
+                    <form
+                      onSubmit={handleUpdateProfile}
+                      className="min-w-0 space-y-7"
+                    >
+                      <div className="grid min-w-0 gap-5 md:grid-cols-2">
+                        <FormField label="Full name" id="fullName">
+                          <div className="relative">
+                            <UserIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                            <input
+                              id="fullName"
+                              type="text"
+                              value={formData.fullName}
+                              onChange={(event) =>
+                                setFormData({
+                                  ...formData,
+                                  fullName: event.target.value,
+                                })
+                              }
+                              disabled={!isEditing}
+                              className={`${inputClass} pl-10`}
+                              placeholder="Enter your full name"
+                              required
+                            />
+                          </div>
+                        </FormField>
+
+                        <FormField
+                          label="Email address"
+                          id="email"
+                          hint="Email changes are managed separately."
+                        >
+                          <div className="relative">
+                            <EnvelopeIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                            <input
+                              id="email"
+                              type="email"
+                              value={formData.email}
+                              disabled
+                              className={`${inputClass} pl-10`}
+                            />
+                            <LockClosedIcon className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" />
+                          </div>
+                        </FormField>
+
+                        <FormField label="Phone number" id="phoneNumber">
+                          <div className="relative">
+                            <DevicePhoneMobileIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                            <input
+                              id="phoneNumber"
+                              type="tel"
+                              value={formData.phoneNumber}
+                              onChange={(event) =>
+                                setFormData({
+                                  ...formData,
+                                  phoneNumber: event.target.value,
+                                })
+                              }
+                              disabled={!isEditing}
+                              className={`${inputClass} pl-10`}
+                              placeholder="Enter phone number"
+                            />
+                          </div>
+                        </FormField>
+
+                        <FormField label="Account role" id="role">
+                          <div className="relative">
+                            <ShieldCheckIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                            <input
+                              id="role"
+                              value="Super Admin"
+                              disabled
+                              className={`${inputClass} pl-10`}
+                            />
+                            <LockClosedIcon className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" />
+                          </div>
+                        </FormField>
+                      </div>
+
+                      {isEditing && (
+                        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-5">
+                          <button type="submit" className={primaryButtonClass}>
+                            <CheckIcon className="h-4 w-4" />
+                            Save changes
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handleCancelEdit}
+                            className={secondaryButtonClass}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+                    </form>
+
+                    <div className="mt-8 border-t border-slate-100 pt-6">
+                      <h3 className="mb-4 text-[13px] font-bold text-slate-900">
+                        Account information
+                      </h3>
+
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            Account status
+                          </p>
+                          <div className="mt-2 flex items-center gap-2">
+                            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                            <p className="text-[12px] font-bold text-slate-800">
+                              Active administrator
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            Access level
+                          </p>
+                          <p className="mt-2 text-[12px] font-bold text-slate-800">
+                            Full platform access
+                          </p>
                         </div>
                       </div>
                     </div>
-                  )}
+                  </>
+                )}
 
-                  {/* Security Tab */}
-                  {activeTab === "security" && (
-                    <div>
-                      <h3 className="text-lg font-semibold text-white mb-4">Change Password</h3>
-                      <form onSubmit={handleChangePassword} className="space-y-4 max-w-lg">
-                        <div>
-                          <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Current Password</label>
-                          <div className="relative">
-                            <KeyIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-blue-300/30" />
-                            <input
-                              type="password"
-                              value={formData.currentPassword}
-                              onChange={(e) => setFormData({ ...formData, currentPassword: e.target.value })}
-                              className="w-full bg-white/5 border border-white/10 rounded-lg sm:rounded-xl px-10 py-2 sm:py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
-                              placeholder="Enter current password"
-                              required
-                            />
-                          </div>
+                {/* SECURITY */}
+                {activeTab === "security" && (
+                  <>
+                    <SectionHeading
+                      eyebrow="Account protection"
+                      title="Security settings"
+                      description="Manage your password and help keep your administrator account protected."
+                    />
+
+                    <div className="mb-7 rounded-xl border border-indigo-100 bg-indigo-50/70 p-4">
+                      <div className="flex items-start gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-indigo-600 shadow-sm">
+                          <FingerPrintIcon className="h-5 w-5" />
                         </div>
                         <div>
-                          <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">New Password</label>
-                          <div className="relative">
-                            <KeyIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-blue-300/30" />
-                            <input
-                              type="password"
-                              value={formData.newPassword}
-                              onChange={(e) => setFormData({ ...formData, newPassword: e.target.value })}
-                              className="w-full bg-white/5 border border-white/10 rounded-lg sm:rounded-xl px-10 py-2 sm:py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
-                              placeholder="Enter new password"
-                              required
-                            />
-                          </div>
-                          <p className="text-xs text-blue-300/30 mt-1">Must be at least 8 characters</p>
+                          <p className="text-[12px] font-bold text-indigo-900">
+                            Keep your administrator account secure
+                          </p>
+                          <p className="mt-1 text-[11px] leading-5 text-indigo-800/75">
+                            Use a unique password and never share your
+                            administrator credentials with anyone.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="mb-6 flex flex-col justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-4 sm:flex-row sm:items-center">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-emerald-600 shadow-sm">
+                          <LockClosedIcon className="h-4 w-4" />
                         </div>
                         <div>
-                          <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Confirm New Password</label>
-                          <div className="relative">
-                            <KeyIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-blue-300/30" />
-                            <input
-                              type="password"
-                              value={formData.confirmPassword}
-                              onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                              className="w-full bg-white/5 border border-white/10 rounded-lg sm:rounded-xl px-10 py-2 sm:py-2.5 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
-                              placeholder="Confirm new password"
-                              required
-                            />
-                          </div>
+                          <p className="text-[12px] font-bold text-slate-800">
+                            Password authentication
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-slate-400">
+                            Your account uses password-based authentication.
+                          </p>
                         </div>
+                      </div>
+                      <span className="w-fit rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
+                        Enabled
+                      </span>
+                    </div>
+
+                    <form
+                      onSubmit={handleChangePassword}
+                      className="w-full max-w-xl space-y-5"
+                    >
+                      <FormField label="Current password" id="currentPassword">
+                        <div className="relative">
+                          <KeyIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                          <input
+                            id="currentPassword"
+                            type={showCurrentPassword ? "text" : "password"}
+                            autoComplete="current-password"
+                            value={formData.currentPassword}
+                            onChange={(event) =>
+                              setFormData({
+                                ...formData,
+                                currentPassword: event.target.value,
+                              })
+                            }
+                            className={`${inputClass} pl-10 pr-11`}
+                            placeholder="Enter your current password"
+                            required
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowCurrentPassword((value) => !value)
+                            }
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                            aria-label={
+                              showCurrentPassword
+                                ? "Hide current password"
+                                : "Show current password"
+                            }
+                          >
+                            {showCurrentPassword ? (
+                              <EyeSlashIcon className="h-4 w-4" />
+                            ) : (
+                              <EyeIcon className="h-4 w-4" />
+                            )}
+                          </button>
+                        </div>
+                      </FormField>
+
+                      <FormField
+                        label="New password"
+                        id="newPassword"
+                        hint="At least 8 characters, including uppercase, lowercase, a number and a special character."
+                      >
+                        <div className="relative">
+                          <KeyIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                          <input
+                            id="newPassword"
+                            type={showNewPassword ? "text" : "password"}
+                            autoComplete="new-password"
+                            value={formData.newPassword}
+                            onChange={(event) =>
+                              setFormData({
+                                ...formData,
+                                newPassword: event.target.value,
+                              })
+                            }
+                            className={`${inputClass} pl-10 pr-11`}
+                            placeholder="Enter a new password"
+                            required
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowNewPassword((value) => !value)
+                            }
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                            aria-label={
+                              showNewPassword
+                                ? "Hide new password"
+                                : "Show new password"
+                            }
+                          >
+                            {showNewPassword ? (
+                              <EyeSlashIcon className="h-4 w-4" />
+                            ) : (
+                              <EyeIcon className="h-4 w-4" />
+                            )}
+                          </button>
+                        </div>
+                      </FormField>
+
+                      <FormField
+                        label="Confirm new password"
+                        id="confirmPassword"
+                      >
+                        <div className="relative">
+                          <KeyIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                          <input
+                            id="confirmPassword"
+                            type={showConfirmPassword ? "text" : "password"}
+                            autoComplete="new-password"
+                            value={formData.confirmPassword}
+                            onChange={(event) =>
+                              setFormData({
+                                ...formData,
+                                confirmPassword: event.target.value,
+                              })
+                            }
+                            className={`${inputClass} pl-10 pr-11`}
+                            placeholder="Confirm your new password"
+                            required
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowConfirmPassword((value) => !value)
+                            }
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                            aria-label={
+                              showConfirmPassword
+                                ? "Hide confirmation password"
+                                : "Show confirmation password"
+                            }
+                          >
+                            {showConfirmPassword ? (
+                              <EyeSlashIcon className="h-4 w-4" />
+                            ) : (
+                              <EyeIcon className="h-4 w-4" />
+                            )}
+                          </button>
+                        </div>
+                      </FormField>
+
+                      <div className="border-t border-slate-100 pt-5">
                         <button
                           type="submit"
                           disabled={changePasswordLoading}
-                          className="px-4 py-2 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg text-sm font-medium text-white shadow-lg hover:shadow-purple-500/30 transition-all hover:scale-[1.02] flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:scale-100"
+                          className={primaryButtonClass}
                         >
                           {changePasswordLoading ? (
                             <>
-                              <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                              </svg>
-                              Updating...
+                              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                              Updating password...
                             </>
                           ) : (
                             <>
                               <ArrowPathIcon className="h-4 w-4" />
-                              Update Password
+                              Update password
                             </>
                           )}
                         </button>
-                      </form>
+                      </div>
+                    </form>
+                  </>
+                )}
+
+                {/* PREFERENCES */}
+                {activeTab === "preferences" && (
+                  <>
+                    <SectionHeading
+                      eyebrow="Workspace configuration"
+                      title="Workspace preferences"
+                      description="Choose how regional information, dates and the admin workspace are displayed."
+                    />
+
+                    <div className="divide-y divide-slate-100">
+                      <SettingRow
+                        icon={GlobeAltIcon}
+                        title="Region"
+                        description="Used for regional formats and location defaults."
+                      >
+                        <select
+                          value={region}
+                          onChange={(event) => setRegion(event.target.value)}
+                          className={inputClass}
+                        >
+                          <option value="uk">United Kingdom</option>
+                          <option value="us">United States</option>
+                          <option value="gh">Ghana</option>
+                        </select>
+                      </SettingRow>
+
+                      <SettingRow
+                        icon={CurrencyPoundIcon}
+                        title="Currency"
+                        description="Preferred currency for displaying monetary values."
+                      >
+                        <select
+                          value={currency}
+                          onChange={(event) => setCurrency(event.target.value)}
+                          className={inputClass}
+                        >
+                          <option value="gbp">GBP (£) — British Pound</option>
+                          <option value="usd">USD ($) — US Dollar</option>
+                          <option value="ghs">GHS (₵) — Ghanaian Cedi</option>
+                        </select>
+                      </SettingRow>
+
+                      <SettingRow
+                        icon={ClockIcon}
+                        title="Timezone"
+                        description="Timezone used when displaying dates and times."
+                      >
+                        <select
+                          value={timezone}
+                          onChange={(event) => setTimezone(event.target.value)}
+                          className={inputClass}
+                        >
+                          <option value="Europe/London">London</option>
+                          <option value="Africa/Accra">Accra</option>
+                          <option value="America/New_York">New York</option>
+                        </select>
+                      </SettingRow>
+
+                      <SettingRow
+                        icon={ComputerDesktopIcon}
+                        title="Appearance"
+                        description="Choose the appearance of this admin workspace."
+                      >
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setTheme("light")}
+                            aria-pressed={theme === "light"}
+                            className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-[12px] font-semibold transition ${
+                              theme === "light"
+                                ? "border-indigo-200 bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100"
+                                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            }`}
+                          >
+                            <SunIcon className="h-4 w-4" />
+                            Light
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setTheme("dark")}
+                            aria-pressed={theme === "dark"}
+                            className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-[12px] font-semibold transition ${
+                              theme === "dark"
+                                ? "border-indigo-200 bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100"
+                                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            }`}
+                          >
+                            <MoonIcon className="h-4 w-4" />
+                            Dark
+                          </button>
+                        </div>
+                      </SettingRow>
                     </div>
-                  )}
 
-                  {/* Preferences Tab */}
-                  {activeTab === "preferences" && (
-                    <div>
-                      <h3 className="text-lg font-semibold text-white mb-4">Preferences</h3>
-                      <div className="space-y-4">
-                        <div className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/10">
-                          <div className="flex items-center gap-3">
-                            <GlobeAltIcon className="h-5 w-5 text-blue-300/50" />
-                            <div>
-                              <p className="text-sm font-medium text-white">Region</p>
-                              <p className="text-xs text-blue-300/50">United Kingdom</p>
-                            </div>
-                          </div>
-                          <select className="bg-white/10 border border-white/10 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-400/50">
-                            <option value="uk">United Kingdom</option>
-                            <option value="us">United States</option>
-                          </select>
-                        </div>
-
-                        <div className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/10">
-                          <div className="flex items-center gap-3">
-                            <CurrencyPoundIcon className="h-5 w-5 text-blue-300/50" />
-                            <div>
-                              <p className="text-sm font-medium text-white">Currency</p>
-                              <p className="text-xs text-blue-300/50">British Pound (£)</p>
-                            </div>
-                          </div>
-                          <select className="bg-white/10 border border-white/10 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-400/50">
-                            <option value="gbp">£ GBP</option>
-                            <option value="usd">$ USD</option>
-                          </select>
-                        </div>
-
-                        <div className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/10">
-                          <div className="flex items-center gap-3">
-                            <ClockIcon className="h-5 w-5 text-blue-300/50" />
-                            <div>
-                              <p className="text-sm font-medium text-white">Timezone</p>
-                              <p className="text-xs text-blue-300/50">GMT (London)</p>
-                            </div>
-                          </div>
-                          <select className="bg-white/10 border border-white/10 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-400/50">
-                            <option value="gmt">GMT (London)</option>
-                            <option value="est">EST (New York)</option>
-                          </select>
-                        </div>
-
-                        <div className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/10">
-                          <div className="flex items-center gap-3">
-                            <ComputerDesktopIcon className="h-5 w-5 text-blue-300/50" />
-                            <div>
-                              <p className="text-sm font-medium text-white">Theme</p>
-                              <p className="text-xs text-blue-300/50">Dark Mode</p>
-                            </div>
-                          </div>
-                          <div className="flex gap-2">
-                            <button className="p-2 rounded-lg bg-white/10 border border-white/20 text-white">
-                              <MoonIcon className="h-4 w-4" />
-                            </button>
-                            <button className="p-2 rounded-lg bg-white/5 border border-white/10 text-white/40 hover:text-white/60 transition-colors">
-                              <SunIcon className="h-4 w-4" />
-                            </button>
-                          </div>
+                    <div className="mt-6 rounded-xl border border-blue-100 bg-blue-50/70 p-4">
+                      <div className="flex items-start gap-3">
+                        <InformationCircleIcon className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
+                        <div>
+                          <p className="text-[12px] font-bold text-blue-900">
+                            Preferences are not yet persistent
+                          </p>
+                          <p className="mt-1 text-[11px] leading-5 text-blue-800/80">
+                            These controls currently update this page's state
+                            only. A preferences API and persistence flow are
+                            needed to save and apply them across sessions.
+                          </p>
                         </div>
                       </div>
                     </div>
-                  )}
+                  </>
+                )}
 
-                  {/* Notifications Tab */}
-                  {activeTab === "notifications" && (
-                    <div>
-                      <h3 className="text-lg font-semibold text-white mb-4">Notification Settings</h3>
-                      <div className="space-y-3">
-                        {[
-                          { id: "bookings", label: "New Bookings", desc: "Get notified when a new booking is made" },
-                          { id: "salons", label: "Salon Registrations", desc: "Get notified when a new salon registers" },
-                          { id: "payments", label: "Payment Confirmations", desc: "Get notified when payments are completed" },
-                          { id: "suppliers", label: "Supplier Updates", desc: "Get notified about supplier activity" },
-                          { id: "system", label: "System Alerts", desc: "Important system notifications" },
-                        ].map((item) => (
-                          <div key={item.id} className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/10">
-                            <div>
-                              <p className="text-sm font-medium text-white">{item.label}</p>
-                              <p className="text-xs text-blue-300/50">{item.desc}</p>
+                {/* NOTIFICATIONS */}
+                {activeTab === "notifications" && (
+                  <>
+                    <SectionHeading
+                      eyebrow="Communication"
+                      title="Notification preferences"
+                      description="Choose which types of updates you want enabled in this browser session."
+                      action={
+                        <span className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-600">
+                          {enabledNotificationCount} of{" "}
+                          {notificationOptions.length} enabled
+                        </span>
+                      }
+                    />
+
+                    <div className="divide-y divide-slate-100">
+                      {notificationOptions.map((item) => {
+                        const enabled = Boolean(notifications[item.id]);
+                        const Icon = item.icon;
+
+                        return (
+                          <div
+                            key={item.id}
+                            className="flex min-w-0 items-center justify-between gap-4 py-5 first:pt-0 last:pb-0"
+                          >
+                            <div className="flex min-w-0 items-start gap-3">
+                              <div
+                                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                                  enabled
+                                    ? "bg-indigo-50 text-indigo-600"
+                                    : "bg-slate-100 text-slate-400"
+                                }`}
+                              >
+                                <Icon className="h-[18px] w-[18px]" />
+                              </div>
+
+                              <div className="min-w-0">
+                                <p className="text-[13px] font-semibold text-slate-900">
+                                  {item.label}
+                                </p>
+                                <p className="mt-1 text-[11px] leading-5 text-slate-500">
+                                  {item.description}
+                                </p>
+                              </div>
                             </div>
-                            <label className="relative inline-flex items-center cursor-pointer">
-                              <input type="checkbox" className="sr-only peer" defaultChecked />
-                              <div className="w-11 h-6 bg-white/10 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-gradient-to-r peer-checked:from-cyan-500 peer-checked:to-blue-500"></div>
-                            </label>
+
+                            <div className="flex shrink-0 items-center gap-3">
+                              <span
+                                className={`hidden text-[10px] font-semibold sm:block ${
+                                  enabled
+                                    ? "text-emerald-600"
+                                    : "text-slate-400"
+                                }`}
+                              >
+                                {enabled ? "Enabled" : "Disabled"}
+                              </span>
+
+                              <Toggle
+                                enabled={enabled}
+                                label={`${item.label} notifications`}
+                                onChange={() =>
+                                  setNotifications((current) => ({
+                                    ...current,
+                                    [item.id]: !current[item.id],
+                                  }))
+                                }
+                              />
+                            </div>
                           </div>
-                        ))}
+                        );
+                      })}
+                    </div>
+
+                    <div className="mt-6 rounded-xl border border-blue-100 bg-blue-50/70 p-4">
+                      <div className="flex items-start gap-3">
+                        <InformationCircleIcon className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
+                        <div>
+                          <p className="text-[12px] font-bold text-blue-900">
+                            Notification preferences are session-only
+                          </p>
+                          <p className="mt-1 text-[11px] leading-5 text-blue-800/80">
+                            Your selections currently remain in page state.
+                            Connect these controls to a notification settings
+                            endpoint to persist them across sessions.
+                          </p>
+                        </div>
                       </div>
                     </div>
-                  )}
-                </div>
+                  </>
+                )}
               </div>
-            </div>
+            </section>
+          </div>
+
+          {/* Footer */}
+          <div className="flex flex-col justify-between gap-2 px-1 py-2 sm:flex-row sm:items-center">
+            <p className="text-[10px] text-slate-400">
+              Krownbraids Administration · Account settings
+            </p>
+            <p className="text-[10px] text-slate-400">
+              Manage your account securely.
+            </p>
           </div>
         </div>
       </div>
-    </div>
+    </DashboardLayout>
   );
 }

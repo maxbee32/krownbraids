@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 
 const BACKEND_URL =
-  "https://6fbc-82-36-98-104.ngrok-free.app/aservice/api/v1/auth/super-admin";
+  "https://75e6-82-36-98-104.ngrok-free.app/aservice/api/v1/auth/super-admin";
 
 export async function POST(request: Request) {
   try {

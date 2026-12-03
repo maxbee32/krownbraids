@@ -1,731 +1,1439 @@
-// app/dashboard/page.tsx
+
 "use client";
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+
 import {
-  HomeIcon,
-  CalendarIcon,
-  UserGroupIcon,
-  CurrencyPoundIcon,
-  BuildingOfficeIcon,
-  UserIcon,
-  MapPinIcon,
-  ArrowTrendingUpIcon,
-  ArrowTrendingDownIcon,
-  ScissorsIcon,
-  Cog6ToothIcon,
+  BuildingOffice2Icon,
   TruckIcon,
-  StarIcon as StarIconOutline,
+  UsersIcon,
+  CalendarDaysIcon,
+  ArrowTrendingUpIcon,
+  ArrowPathIcon,
   ClockIcon,
   CheckCircleIcon,
   XCircleIcon,
-  Bars3Icon,
-  XMarkIcon,
-  PlusIcon,
-  EyeIcon,
-  ArrowRightOnRectangleIcon,
-  UserPlusIcon,
-  TagIcon,
-  CreditCardIcon,
+  ExclamationCircleIcon,
+  ArrowRightIcon,
+  ChartBarIcon,
+  ShoppingBagIcon,
+  Cog6ToothIcon,
+  ShieldCheckIcon,
+  CircleStackIcon,
 } from "@heroicons/react/24/outline";
-import { StarIcon as StarIconSolid } from "@heroicons/react/24/solid";
-import ThreeScene from "../components/ThreeScene";
 
-// Types
+import DashboardLayout from "../components/DashboardLayout";
+
 interface Salon {
   id: number;
   name: string;
-  ownerId: number;
-  ownerFirstName: string;
-  ownerLastName: string;
-  ownerFullName: string;
-  address: string;
-  city: string;
-  country: string;
-  email: string;
-  phoneNumber: string;
+  ownerFullName?: string;
+  city?: string;
   status: string;
   createdAt: string;
-  updatedAt: string;
-  website: string;
-  description: string;
-  postalCode: string;
-  state: string;
-  facebook: string;
-  instagram: string;
-  twitter: string;
 }
 
-export default function DashboardPage() {
-  const router = useRouter();
-  const [loading, setLoading] = useState(true);
-  const [adminName, setAdminName] = useState("");
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [currentTime, setCurrentTime] = useState("");
-  const [logoutLoading, setLogoutLoading] = useState(false);
-  const [salons, setSalons] = useState<Salon[]>([]);
-  const [pendingSalons, setPendingSalons] = useState<Salon[]>([]);
-  const [loadingSalons, setLoadingSalons] = useState(true);
+interface Supplier {
+  id: number;
+  name: string;
+  ownerFullName?: string;
+  city?: string;
+  status: string;
+  createdAt: string;
+}
 
-  // Navigation items
-  const navItems = [
-    { name: "Dashboard", icon: HomeIcon, href: "/dashboard", current: true },
-    { name: "Bookings", icon: CalendarIcon, href: "/dashboard/bookings", current: false },
-    { name: "Salons", icon: BuildingOfficeIcon, href: "/dashboard/salons", current: false },
-    { name: "Suppliers", icon: TruckIcon, href: "/dashboard/suppliers", current: false },
-    { name: "Customers", icon: UserGroupIcon, href: "/dashboard/customers", current: false },
-    { name: "Users", icon: UserPlusIcon, href: "/dashboard/users", current: false },
-    { name: "Categories", icon: TagIcon, href: "/dashboard/categories", current: false },
-    { name: "Subscriptions", icon: CreditCardIcon, href: "/dashboard/subscriptions", current: false },
-    { name: "Admin", icon: Cog6ToothIcon, href: "/dashboard/admin", current: false },
-  ];
+type Registration = {
+  id: number;
+  name: string;
+  type: "Salon" | "Supplier";
+  owner: string;
+  city: string;
+  status: string;
+  createdAt: string;
+};
 
-  // Fetch salons from API
-  const fetchSalons = async () => {
-    try {
-      setLoadingSalons(true);
-      const token = localStorage.getItem('adminToken');
-      if (!token) {
-        router.push("/");
-        return;
-      }
+type ApiRecord = Record<string, unknown>;
 
-      const response = await fetch("/api/auth/salon", {
-        method: "GET",
-        headers: {
-          "Authorization": `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      });
+const STATUS_COLORS: Record<string, string> = {
+  ACTIVE: "bg-emerald-100 text-emerald-700",
+  APPROVED: "bg-emerald-100 text-emerald-700",
+  PENDING: "bg-amber-100 text-amber-700",
+  PENDING_APPROVAL: "bg-amber-100 text-amber-700",
+  REJECTED: "bg-rose-100 text-rose-700",
+  SUSPENDED: "bg-slate-200 text-slate-700",
+};
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch salons');
-      }
+function getStatusClass(status: string) {
+  return (
+    STATUS_COLORS[status?.toUpperCase()] ||
+    "bg-slate-100 text-slate-600"
+  );
+}
 
-      const data = await response.json();
-      
-      // If the response is an array directly
-      const salonData = Array.isArray(data) ? data : data.data || [];
-      
-      setSalons(salonData);
-      
-      // Filter pending salons (status is "PENDING_APPROVAL")
-      const pending = salonData.filter(
-        (salon: Salon) => salon.status === "PENDING_APPROVAL"
-      );
-      
-      setPendingSalons(pending);
-      setLoadingSalons(false);
-    } catch (error) {
-      console.error("Error fetching salons:", error);
-      setLoadingSalons(false);
-    }
+function formatStatus(status: string) {
+  if (!status) return "Unknown";
+
+  const normalized = status.toUpperCase();
+
+  const labels: Record<string, string> = {
+    ACTIVE: "Active",
+    APPROVED: "Approved",
+    PENDING: "Pending",
+    PENDING_APPROVAL: "Pending",
+    REJECTED: "Rejected",
+    SUSPENDED: "Suspended",
   };
 
-  // Stats data with REAL counts from fetched data
-  const stats = [
-    {
-      title: "Total Bookings",
-      value: "247",
-      change: "+12.5%",
-      trend: "up",
-      icon: CalendarIcon,
-      color: "from-blue-500 to-cyan-500",
-      link: "/dashboard/bookings",
-    },
-    {
-      title: "Total Salons",
-      value: salons.length.toString(),
-      change: "",
-      trend: "up",
-      icon: BuildingOfficeIcon,
-      color: "from-purple-500 to-pink-500",
-      link: "/dashboard/salons",
-    },
-    {
-      title: "Hair Suppliers",
-      value: "89",
-      change: "+8.7%",
-      trend: "up",
-      icon: TruckIcon,
-      color: "from-amber-500 to-orange-500",
-      link: "/dashboard/suppliers",
-    },
-    {
-      title: "Total Customers",
-      value: "1,284",
-      change: "+18.3%",
-      trend: "up",
-      icon: UserGroupIcon,
-      color: "from-green-500 to-emerald-500",
-      link: "/dashboard/customers",
-    },
-    {
-      title: "Revenue",
-      value: "£45,230",
-      change: "-2.4%",
-      trend: "down",
-      icon: CurrencyPoundIcon,
-      color: "from-orange-500 to-red-500",
-    },
-  ];
+  return labels[normalized] ||
+    normalized.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+}
 
-  // Recent bookings
-  const recentBookings = [
-    {
-      id: 1,
-      customer: "Ama Mensah",
-      salon: "Divine Braids",
-      service: "Box Braids",
-      date: "2026-08-06",
-      time: "10:30 AM",
-      status: "Confirmed",
-      amount: "£150",
-    },
-    {
-      id: 2,
-      customer: "Esi Osei",
-      salon: "Royal Twist",
-      service: "Knotless Braids",
-      date: "2026-08-06",
-      time: "1:00 PM",
-      status: "Pending",
-      amount: "£200",
-    },
-    {
-      id: 3,
-      customer: "Nana Adwoa",
-      salon: "Braids & Beauty",
-      service: "Goddess Braids",
-      date: "2026-08-05",
-      time: "9:00 AM",
-      status: "Completed",
-      amount: "£250",
-    },
-    {
-      id: 4,
-      customer: "Abena Kumi",
-      salon: "Krown Braids",
-      service: "Crochet Braids",
-      date: "2026-08-05",
-      time: "2:30 PM",
-      status: "Cancelled",
-      amount: "£180",
-    },
-  ];
+function formatDate(date: string) {
+  if (!date) return "—";
 
-  // Top salons
-  const topSalons = [
-    { name: "Divine Braids", bookings: 89, rating: 4.8 },
-    { name: "Braids & Beauty", bookings: 112, rating: 4.9 },
-    { name: "Krown Braids", bookings: 78, rating: 4.7 },
-  ];
+  const parsed = new Date(date);
 
-  // UK city distribution
-  const ukCities = [
-    { name: "London", count: 43, percentage: 70 },
-    { name: "Birmingham", count: 28, percentage: 45 },
-    { name: "Manchester", count: 19, percentage: 30 },
-    { name: "Leeds", count: 15, percentage: 24 },
-    { name: "Glasgow", count: 12, percentage: 19 },
-  ];
+  if (Number.isNaN(parsed.getTime())) return "—";
 
-  useEffect(() => {
-    const token = localStorage.getItem('adminToken');
-    if (!token) {
-      router.push("/");
-      return;
-    }
-    
-    const storedData = localStorage.getItem('adminData');
-    console.log("Stored admin data:", storedData);
-    
-    if (storedData) {
-      try {
-        const parsed = JSON.parse(storedData);
-        console.log("Parsed admin data:", parsed);
-        
-        // ✅ Same logic as admin page - get the display name from various sources
-        const displayName = parsed.fullName || 
-                           parsed.name || 
-                           parsed.displayName || 
-                           parsed.email?.split('@')[0] || 
-                           "Admin";
-        
-        setAdminName(displayName);
-        console.log("Admin name set to:", displayName);
-      } catch (error) {
-        console.error("Error parsing admin data:", error);
-        setAdminName("Admin");
-      }
-    } else {
-      setAdminName("Admin");
-    }
+  return parsed.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
 
-    // Set current time
-    const updateTime = () => {
-      const now = new Date();
-      setCurrentTime(now.toLocaleTimeString('en-GB', { 
-        hour: '2-digit', 
-        minute: '2-digit',
-        hour12: true 
-      }));
+function formatNumber(value: number) {
+  return new Intl.NumberFormat("en-GB").format(value);
+}
+
+function isWithinLastSevenDays(date: string) {
+  const created = new Date(date);
+  const now = new Date();
+  const start = new Date(now);
+
+  start.setDate(now.getDate() - 6);
+  start.setHours(0, 0, 0, 0);
+
+  return !Number.isNaN(created.getTime()) && created >= start;
+}
+
+function getLastSevenDays() {
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = new Date();
+
+    date.setDate(date.getDate() - (6 - index));
+
+    return {
+      date,
+      label: date.toLocaleDateString("en-GB", {
+        weekday: "short",
+      }),
     };
-    updateTime();
-    const interval = setInterval(updateTime, 60000);
-    
-    // Fetch salons
-    fetchSalons();
-    
-    setLoading(false);
-    return () => clearInterval(interval);
-  }, [router]);
+  });
+}
 
-  const getStatusBadge = (status: string) => {
-    const styles = {
-      Confirmed: "bg-green-500/20 text-green-400 border border-green-400/30",
-      Pending: "bg-yellow-500/20 text-yellow-400 border border-yellow-400/30",
-      Completed: "bg-blue-500/20 text-blue-400 border border-blue-400/30",
-      Cancelled: "bg-red-500/20 text-red-400 border border-red-400/30",
-    };
-    return styles[status as keyof typeof styles] || styles.Pending;
-  };
+function getDailyCounts(items: { createdAt: string }[]) {
+  const days = getLastSevenDays();
 
-  const handleLogout = async () => {
-    setLogoutLoading(true);
-    try {
-      const token = localStorage.getItem('adminToken');
-      if (token) {
-        await fetch("/api/auth/logout", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token }),
-        });
-      }
-    } catch (error) {
-      console.error("Logout error:", error);
-    }
-    localStorage.removeItem('adminToken');
-    localStorage.removeItem('adminData');
-    router.push("/");
-  };
+  return days.map(({ date }) => {
+    return items.filter((item) => {
+      const created = new Date(item.createdAt);
 
-  // Render pending approvals from REAL data
-  const renderPendingApprovals = () => {
-    if (loadingSalons) {
       return (
-        <div className="flex items-center justify-center py-8">
-          <div className="h-6 w-6 animate-spin rounded-full border-2 border-blue-500/30 border-t-blue-500"></div>
-        </div>
+        !Number.isNaN(created.getTime()) &&
+        created.getFullYear() === date.getFullYear() &&
+        created.getMonth() === date.getMonth() &&
+        created.getDate() === date.getDate()
       );
-    }
+    }).length;
+  });
+}
 
-    if (pendingSalons.length === 0) {
-      return (
-        <div className="text-center py-6">
-          <CheckCircleIcon className="h-10 w-10 text-green-400 mx-auto mb-2" />
-          <p className="text-sm text-white/60">No pending approvals</p>
-          <p className="text-xs text-blue-300/40">All salons have been reviewed</p>
-        </div>
-      );
-    }
-
-    return pendingSalons.slice(0, 5).map((salon) => (
-      <div key={salon.id} className="flex items-start gap-2 sm:gap-3 p-1.5 sm:p-2 rounded-xl hover:bg-white/5 transition-colors cursor-pointer">
-        <div className="h-7 w-7 sm:h-8 sm:w-8 md:h-9 md:w-9 rounded-lg bg-yellow-500/20 flex items-center justify-center text-yellow-400 flex-shrink-0">
-          <ClockIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-xs sm:text-sm font-medium text-white truncate">{salon.name}</p>
-          <p className="text-[10px] sm:text-xs text-blue-300/50 truncate">{salon.ownerFullName || "Unknown"} • Salon Registration</p>
-          <p className="text-[8px] sm:text-[10px] text-blue-300/30">{salon.city || "Unknown location"}</p>
-        </div>
-        <div className="flex gap-0.5 sm:gap-1">
-          <button className="p-0.5 sm:p-1 rounded hover:bg-green-500/20 text-green-400 transition-colors" title="Approve">
-            <CheckCircleIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-          </button>
-          <button className="p-0.5 sm:p-1 rounded hover:bg-red-500/20 text-red-400 transition-colors" title="Reject">
-            <XCircleIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-          </button>
-        </div>
-      </div>
-    ));
-  };
-
-  if (loading) {
-    return (
-      <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-gradient-to-br from-blue-950 via-indigo-900 to-blue-950">
-        <ThreeScene />
-        <div className="relative z-10 flex flex-col items-center gap-4">
-          <div className="h-12 w-12 animate-spin rounded-full border-4 border-blue-500/30 border-t-blue-500"></div>
-          <p className="text-sm text-blue-300/60">Loading dashboard...</p>
-        </div>
-      </div>
-    );
+/**
+ * Supports common API response structures:
+ * - [...]
+ * - { data: [...] }
+ * - { suppliers: [...] }
+ * - { data: { suppliers: [...] } }
+ * - { content: [...] }
+ * - { value: [...] }
+ */
+function extractRecords(response: unknown): ApiRecord[] {
+  if (Array.isArray(response)) {
+    return response as ApiRecord[];
   }
 
-  return (
-    <div className="h-screen flex flex-col bg-gradient-to-br from-blue-950 via-indigo-900 to-blue-950 overflow-hidden">
-      <ThreeScene />
+  if (!response || typeof response !== "object") {
+    return [];
+  }
 
-      <div className="relative z-10 flex flex-col h-full">
-        {/* Top Navigation */}
-        <div className="flex items-center justify-between px-3 sm:px-4 md:px-6 lg:px-8 py-2.5 sm:py-3 bg-white/5 backdrop-blur-md border-b border-white/10 flex-shrink-0">
-          <div className="flex items-center gap-2 sm:gap-3">
-            <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="lg:hidden text-white/60 hover:text-white transition-colors p-1"
-            >
-              <Bars3Icon className="h-5 w-5 sm:h-6 sm:w-6" />
-            </button>
-            <div className="flex items-center gap-2">
-              <ScissorsIcon className="h-6 w-6 sm:h-7 sm:w-8 text-cyan-400" />
-              <div>
-                <h1 className="text-sm sm:text-base md:text-lg font-bold text-white">KROWNBRAIDS</h1>
-                <p className="hidden xs:block text-[8px] sm:text-[9px] md:text-[10px] text-blue-300/50 tracking-widest uppercase">UK Admin Dashboard</p>
-              </div>
-            </div>
+  const data = response as ApiRecord;
+
+  const possibleArrays = [
+    data.data,
+    data.suppliers,
+    data.salons,
+    data.content,
+    data.value,
+    data.items,
+    data.results,
+  ];
+
+  for (const item of possibleArrays) {
+    if (Array.isArray(item)) {
+      return item as ApiRecord[];
+    }
+
+    if (item && typeof item === "object") {
+      const nested = item as ApiRecord;
+
+      const nestedArray = [
+        nested.data,
+        nested.suppliers,
+        nested.salons,
+        nested.content,
+        nested.items,
+        nested.results,
+      ].find(Array.isArray);
+
+      if (Array.isArray(nestedArray)) {
+        return nestedArray as ApiRecord[];
+      }
+    }
+  }
+
+  return [];
+}
+
+function getString(
+  record: ApiRecord,
+  keys: string[],
+  fallback = ""
+): string {
+  for (const key of keys) {
+    const value = record[key];
+
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
+
+    if (typeof value === "number") {
+      return String(value);
+    }
+  }
+
+  return fallback;
+}
+
+function getNestedString(
+  record: ApiRecord,
+  parentKey: string,
+  keys: string[]
+): string {
+  const parent = record[parentKey];
+
+  if (!parent || typeof parent !== "object") {
+    return "";
+  }
+
+  return getString(parent as ApiRecord, keys);
+}
+
+function normalizeSupplier(record: ApiRecord, index: number): Supplier {
+  const firstName = getString(record, ["ownerFirstName", "firstName"]);
+  const lastName = getString(record, ["ownerLastName", "lastName"]);
+
+  const owner =
+    getString(record, [
+      "ownerFullName",
+      "fullName",
+      "ownerName",
+      "contactName",
+      "contactPerson",
+    ]) ||
+    `${firstName} ${lastName}`.trim() ||
+    getNestedString(record, "owner", ["fullName", "name"]) ||
+    getNestedString(record, "user", ["fullName", "name"]) ||
+    "—";
+
+  const address = record.address;
+
+  const addressCity =
+    address && typeof address === "object"
+      ? getString(address as ApiRecord, ["city"])
+      : "";
+
+  return {
+    id: Number(
+      record.id ??
+      record.supplierId ??
+      record.userId ??
+      index + 1
+    ),
+    name:
+      getString(record, [
+        "businessName",
+        "companyName",
+        "supplierName",
+        "storeName",
+        "tradingName",
+        "name",
+      ]) || "Unnamed supplier",
+    ownerFullName: owner,
+    city:
+      getString(record, [
+        "city",
+        "businessCity",
+        "location",
+      ]) ||
+      addressCity ||
+      "—",
+    status: getString(record, [
+      "status",
+      "approvalStatus",
+      "verificationStatus",
+    ], "UNKNOWN"),
+    createdAt: getString(record, [
+      "createdAt",
+      "created_at",
+      "registeredAt",
+      "registrationDate",
+      "dateCreated",
+    ]),
+  };
+}
+
+function StatCard({
+  title,
+  value,
+  description,
+  icon: Icon,
+  accent,
+  loading,
+}: {
+  title: string;
+  value: number | null;
+  description: string;
+  icon: React.ElementType;
+  accent: string;
+  loading?: boolean;
+}) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-sm font-medium text-slate-500">
+            {title}
+          </p>
+
+          <div className="mt-3 text-3xl font-semibold tracking-tight text-slate-900">
+            {loading ? (
+              <div className="h-9 w-20 animate-pulse rounded bg-slate-100" />
+            ) : value === null ? (
+              <span className="text-xl text-slate-400">Not connected</span>
+            ) : (
+              formatNumber(value)
+            )}
           </div>
-          <div className="flex items-center gap-2 sm:gap-3 md:gap-4">
-            <div className="hidden sm:flex items-center gap-1.5 text-xs text-blue-300/40">
-              <ClockIcon className="h-3.5 w-3.5" />
-              <span>{currentTime}</span>
-            </div>
-            <div className="flex items-center gap-1.5 sm:gap-2 bg-white/10 rounded-full px-2 sm:px-3 py-1 sm:py-1.5 border border-white/10">
-              <UserIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-blue-300/50" />
-              <span className="text-xs sm:text-sm text-white/80 hidden xs:inline">{adminName || "Admin"}</span>
-            </div>
-            <button
-              onClick={handleLogout}
-              disabled={logoutLoading}
-              className="text-xs sm:text-sm text-white/60 hover:text-white transition-colors px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg hover:bg-white/10 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {logoutLoading ? (
-                <svg className="animate-spin h-3.5 w-3.5 text-white/60" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-              ) : (
-                <>
-                  <ArrowRightOnRectangleIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  Logout
-                </>
-              )}
-            </button>
-          </div>
+
+          <p className="mt-2 text-xs text-slate-500">
+            {description}
+          </p>
         </div>
 
-        <div className="flex flex-1 overflow-hidden">
-          {/* Left Sidebar - Sticky/Fixed */}
-          <div className="hidden lg:block w-56 xl:w-64 border-r border-white/10 bg-gradient-to-b from-blue-950/50 to-indigo-950/50 backdrop-blur-sm flex-shrink-0 overflow-y-auto p-3 xl:p-4 space-y-1">
-            {navItems.map((item) => {
-              const IconComponent = item.icon;
-              return (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  className={`flex items-center gap-3 px-3 xl:px-4 py-2.5 rounded-xl transition-all duration-200 text-sm ${
-                    item.current
-                      ? "bg-white/10 text-white border border-white/20"
-                      : "text-blue-300/60 hover:text-white hover:bg-white/5"
-                  }`}
-                >
-                  <IconComponent className="h-5 w-5 flex-shrink-0" />
-                  <span className="font-medium">{item.name}</span>
-                  {item.current && (
-                    <span className="ml-auto h-1.5 w-1.5 rounded-full bg-cyan-400" />
-                  )}
-                </Link>
-              );
-            })}
-          </div>
-
-          {/* Mobile Sidebar */}
-          {sidebarOpen && (
-            <>
-              <div
-                className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-                onClick={() => setSidebarOpen(false)}
-              />
-              <div className="fixed left-0 top-0 h-full w-[280px] bg-gradient-to-b from-blue-950 to-indigo-950 z-50 lg:hidden p-4 border-r border-white/10 overflow-y-auto">
-                <div className="flex items-center justify-between mb-6">
-                  <div className="flex items-center gap-2">
-                    <ScissorsIcon className="h-6 w-6 text-cyan-400" />
-                    <span className="text-sm font-bold text-white">KROWNBRAIDS</span>
-                  </div>
-                  <button
-                    onClick={() => setSidebarOpen(false)}
-                    className="text-white/60 hover:text-white transition-colors"
-                  >
-                    <XMarkIcon className="h-6 w-6" />
-                  </button>
-                </div>
-                <div className="space-y-1">
-                  {navItems.map((item) => {
-                    const IconComponent = item.icon;
-                    return (
-                      <Link
-                        key={item.name}
-                        href={item.href}
-                        onClick={() => setSidebarOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-200 ${
-                          item.current
-                            ? "bg-white/10 text-white border border-white/20"
-                            : "text-blue-300/60 hover:text-white hover:bg-white/5"
-                        }`}
-                      >
-                        <IconComponent className="h-5 w-5" />
-                        <span className="text-sm font-medium">{item.name}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-                <div className="absolute bottom-4 left-4 right-4">
-                  <button
-                    onClick={() => {
-                      setSidebarOpen(false);
-                      handleLogout();
-                    }}
-                    disabled={logoutLoading}
-                    className="w-full text-sm text-red-400/60 hover:text-red-400 transition-colors px-4 py-2.5 rounded-xl hover:bg-red-500/10 text-left flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {logoutLoading ? (
-                      <svg className="animate-spin h-4 w-4 text-red-400/60" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                      </svg>
-                    ) : (
-                      <>
-                        <ArrowRightOnRectangleIcon className="h-4 w-4" />
-                        Logout
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* Main Content - Scrollable */}
-          <div className="flex-1 overflow-y-auto px-3 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-5 md:py-6">
-            {/* Welcome Section */}
-            <div className="mb-4 sm:mb-5 md:mb-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-lg sm:text-xl md:text-2xl font-bold text-white">Welcome back, {adminName || "Admin"}! 👋</h2>
-                  
-                </div>
-                <button className="hidden sm:flex items-center gap-2 bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-xl text-xs text-white/80 transition-all">
-                  <PlusIcon className="h-4 w-4" />
-                  New Booking
-                </button>
-              </div>
-            </div>
-
-            {/* Stats Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3 md:gap-4 mb-4 sm:mb-5 md:mb-6">
-              {stats.map((stat, index) => {
-                const IconComponent = stat.icon;
-                return (
-                  <div
-                    key={index}
-                    className="relative overflow-hidden rounded-xl sm:rounded-2xl bg-white/5 backdrop-blur-sm border border-white/10 p-2.5 sm:p-3 md:p-4 hover:border-white/20 transition-all duration-300 cursor-pointer group"
-                    onClick={() => stat.link && router.push(stat.link)}
-                  >
-                    <div className={`absolute top-0 left-0 w-1 h-full bg-gradient-to-b ${stat.color}`} />
-                    <div className="flex items-start justify-between">
-                      <div className="min-w-0">
-                        <p className="text-[8px] sm:text-[10px] md:text-xs text-blue-300/50 uppercase tracking-wider truncate">{stat.title}</p>
-                        <p className="text-base sm:text-lg md:text-2xl font-bold text-white mt-0.5 sm:mt-1">{stat.value}</p>
-                        {stat.change && stat.change.length > 0 && (
-                          <div className="flex items-center gap-0.5 sm:gap-1 mt-0.5 sm:mt-1">
-                            {stat.trend === "up" ? (
-                              <ArrowTrendingUpIcon className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-green-400" />
-                            ) : (
-                              <ArrowTrendingDownIcon className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-red-400" />
-                            )}
-                            <span className={`text-[8px] sm:text-xs ${stat.trend === "up" ? "text-green-400" : "text-red-400"}`}>
-                              {stat.change}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                      <div className={`rounded-lg sm:rounded-xl bg-gradient-to-br ${stat.color} p-1.5 sm:p-2 shadow-lg flex-shrink-0 group-hover:scale-110 transition-transform`}>
-                        <IconComponent className="h-3.5 w-3.5 sm:h-4 sm:w-4 md:h-5 md:w-5 text-white" />
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Quick Navigation Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 md:gap-4 mb-4 sm:mb-5 md:mb-6">
-              {[
-                { name: "Manage Salons", icon: BuildingOfficeIcon, href: "/dashboard/salons", color: "from-purple-500 to-pink-500", count: salons.length.toString() },
-                { name: "Hair Suppliers", icon: TruckIcon, href: "/dashboard/suppliers", color: "from-amber-500 to-orange-500", count: "89" },
-                { name: "Customers", icon: UserGroupIcon, href: "/dashboard/customers", color: "from-green-500 to-emerald-500", count: "1,284" },
-                { name: "Admin Settings", icon: Cog6ToothIcon, href: "/dashboard/admin", color: "from-blue-500 to-cyan-500", count: "⚙️" },
-              ].map((item) => {
-                const IconComponent = item.icon;
-                return (
-                  <Link
-                    key={item.name}
-                    href={item.href}
-                    className="bg-white/5 backdrop-blur-sm rounded-xl sm:rounded-2xl border border-white/10 p-2.5 sm:p-3 md:p-4 hover:border-white/20 transition-all duration-300 hover:scale-[1.02]"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className={`rounded-lg sm:rounded-xl bg-gradient-to-br ${item.color} p-1.5 sm:p-2 inline-block shadow-lg`}>
-                        <IconComponent className="h-4 w-4 sm:h-5 sm:w-5 md:h-6 md:w-6 text-white" />
-                      </div>
-                      <span className="text-xs sm:text-sm font-bold text-white">{item.count}</span>
-                    </div>
-                    <h3 className="text-[10px] sm:text-xs md:text-sm font-semibold text-white mt-1.5 sm:mt-2">{item.name}</h3>
-                    <p className="hidden xs:block text-[8px] sm:text-[10px] md:text-xs text-blue-300/50">View & manage</p>
-                  </Link>
-                );
-              })}
-            </div>
-
-            {/* Main Content Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4 md:gap-6">
-              {/* Recent Bookings */}
-              <div className="lg:col-span-2">
-                <div className="bg-white/5 backdrop-blur-sm rounded-xl sm:rounded-2xl border border-white/10 p-3 sm:p-4">
-                  <div className="flex items-center justify-between mb-3 sm:mb-4">
-                    <h3 className="text-xs sm:text-sm font-semibold text-white">Recent Bookings</h3>
-                    <Link href="/dashboard/bookings" className="text-[10px] sm:text-xs text-blue-300/50 hover:text-white transition-colors flex items-center gap-1">
-                      View All
-                      <EyeIcon className="h-3 w-3" />
-                    </Link>
-                  </div>
-
-                  <div className="overflow-x-auto -mx-3 sm:mx-0">
-                    <table className="w-full min-w-[500px] sm:min-w-full">
-                      <thead>
-                        <tr className="text-left text-[10px] sm:text-xs text-blue-300/50 uppercase tracking-wider border-b border-white/5">
-                          <th className="pb-1.5 sm:pb-2 pr-2 sm:pr-4 font-medium">Customer</th>
-                          <th className="pb-1.5 sm:pb-2 pr-2 sm:pr-4 font-medium hidden sm:table-cell">Salon</th>
-                          <th className="pb-1.5 sm:pb-2 pr-2 sm:pr-4 font-medium hidden md:table-cell">Service</th>
-                          <th className="pb-1.5 sm:pb-2 pr-2 sm:pr-4 font-medium">Amount</th>
-                          <th className="pb-1.5 sm:pb-2 font-medium">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {recentBookings.map((booking) => (
-                          <tr key={booking.id} className="border-b border-white/5 last:border-0 hover:bg-white/5 transition-colors">
-                            <td className="py-1.5 sm:py-2 pr-2 sm:pr-4">
-                              <div className="flex items-center gap-1.5 sm:gap-2">
-                                <div className="h-5 w-5 sm:h-6 sm:w-6 md:h-7 md:w-7 rounded-full bg-gradient-to-br from-blue-400 to-cyan-400 flex items-center justify-center text-[8px] sm:text-[10px] md:text-xs font-bold text-white flex-shrink-0">
-                                  {booking.customer.charAt(0)}
-                                </div>
-                                <span className="text-[10px] sm:text-xs md:text-sm text-white truncate">{booking.customer}</span>
-                              </div>
-                            </td>
-                            <td className="py-1.5 sm:py-2 pr-2 sm:pr-4 text-[10px] sm:text-xs md:text-sm text-white/60 hidden sm:table-cell">{booking.salon}</td>
-                            <td className="py-1.5 sm:py-2 pr-2 sm:pr-4 text-[10px] sm:text-xs md:text-sm text-white/60 hidden md:table-cell">{booking.service}</td>
-                            <td className="py-1.5 sm:py-2 pr-2 sm:pr-4 text-[10px] sm:text-xs md:text-sm font-medium text-white">{booking.amount}</td>
-                            <td className="py-1.5 sm:py-2">
-                              <span className={`px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full text-[8px] sm:text-[10px] md:text-xs font-medium ${getStatusBadge(booking.status)}`}>
-                                {booking.status}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Sidebar */}
-              <div className="space-y-3 sm:space-y-4 md:space-y-6">
-                {/* Pending Approvals - NOW WITH REAL DATA */}
-                <div className="bg-white/5 backdrop-blur-sm rounded-xl sm:rounded-2xl border border-white/10 p-3 sm:p-4">
-                  <div className="flex items-center justify-between mb-3 sm:mb-4">
-                    <h3 className="text-xs sm:text-sm font-semibold text-white">Pending Approvals</h3>
-                    <span className="text-[10px] sm:text-xs text-yellow-400 bg-yellow-500/20 px-1.5 sm:px-2 py-0.5 rounded-full animate-pulse">
-                      {pendingSalons.length}
-                    </span>
-                  </div>
-                  <div className="space-y-2 sm:space-y-3">
-                    {renderPendingApprovals()}
-                  </div>
-                  {pendingSalons.length > 0 && (
-                    <Link 
-                      href="/dashboard/salons?status=pending" 
-                      className="mt-3 block w-full text-center text-[10px] sm:text-xs text-blue-300/50 hover:text-white transition-colors"
-                    >
-                      View All Pending Salons →
-                    </Link>
-                  )}
-                </div>
-
-                {/* Top Salons */}
-                <div className="bg-white/5 backdrop-blur-sm rounded-xl sm:rounded-2xl border border-white/10 p-3 sm:p-4">
-                  <h3 className="text-xs sm:text-sm font-semibold text-white mb-2 sm:mb-3 md:mb-4">🏆 Top Salons</h3>
-                  <div className="space-y-2 sm:space-y-3">
-                    {topSalons.map((salon, index) => (
-                      <div key={index} className="flex items-center gap-2 sm:gap-3 p-1.5 rounded-lg hover:bg-white/5 transition-colors">
-                        <div className="h-6 w-6 sm:h-7 sm:w-7 md:h-8 md:w-8 rounded-lg bg-gradient-to-br from-purple-400 to-pink-400 flex items-center justify-center text-[10px] sm:text-xs font-bold text-white flex-shrink-0">
-                          {index + 1}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs sm:text-sm font-medium text-white truncate">{salon.name}</p>
-                          <div className="flex flex-wrap items-center gap-1 sm:gap-2">
-                            <span className="text-[10px] sm:text-xs text-blue-300/50">{salon.bookings} bookings</span>
-                            <div className="flex items-center">
-                              {[...Array(5)].map((_, i) => (
-                                i < Math.floor(salon.rating) ? (
-                                  <StarIconSolid key={i} className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-yellow-400" />
-                                ) : (
-                                  <StarIconOutline key={i} className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-yellow-400/30" />
-                                )
-                              ))}
-                            </div>
-                            <span className="text-[10px] sm:text-xs text-white/60">{salon.rating}</span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* UK Salon Distribution */}
-                <div className="bg-white/5 backdrop-blur-sm rounded-xl sm:rounded-2xl border border-white/10 p-3 sm:p-4">
-                  <div className="flex items-center gap-2 mb-3 sm:mb-4">
-                    <MapPinIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-cyan-400" />
-                    <h3 className="text-xs sm:text-sm font-semibold text-white">UK Salon Distribution</h3>
-                  </div>
-                  <div className="space-y-2 sm:space-y-3">
-                    {ukCities.map((city) => (
-                      <div key={city.name}>
-                        <div className="flex items-center justify-between text-[10px] sm:text-sm">
-                          <span className="text-white/60">{city.name}</span>
-                          <span className="text-white font-medium text-[10px] sm:text-sm">{city.count} salons</span>
-                        </div>
-                        <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden mt-0.5 sm:mt-1">
-                          <div 
-                            className="h-full bg-gradient-to-r from-blue-400 to-cyan-400 rounded-full transition-all duration-500"
-                            style={{ width: `${city.percentage}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  <Link 
-                    href="/dashboard/salons" 
-                    className="mt-3 sm:mt-4 block w-full text-center text-[10px] sm:text-xs text-blue-300/50 hover:text-white transition-colors"
-                  >
-                    View All Salons →
-                  </Link>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div className={`rounded-lg p-3 ${accent}`}>
+          <Icon className="h-6 w-6" />
         </div>
       </div>
     </div>
+  );
+}
+
+function RegistrationChart({
+  salons,
+  suppliers,
+}: {
+  salons: Salon[];
+  suppliers: Supplier[];
+}) {
+  const salonCounts = getDailyCounts(salons);
+  const supplierCounts = getDailyCounts(suppliers);
+
+  const days = getLastSevenDays();
+
+  const maxValue = Math.max(
+    1,
+    ...salonCounts,
+    ...supplierCounts
+  );
+
+  const chartHeight = 150;
+  const chartWidth = 620;
+  const leftPadding = 35;
+  const rightPadding = 15;
+  const topPadding = 15;
+  const bottomPadding = 25;
+
+  const usableWidth = chartWidth - leftPadding - rightPadding;
+  const usableHeight = chartHeight - topPadding - bottomPadding;
+
+  const getPoints = (values: number[]) =>
+    values
+      .map((value, index) => {
+        const x =
+          leftPadding +
+          (index / 6) * usableWidth;
+
+        const y =
+          topPadding +
+          usableHeight -
+          (value / maxValue) * usableHeight;
+
+        return `${x},${y}`;
+      })
+      .join(" ");
+
+  const salonPoints = getPoints(salonCounts);
+  const supplierPoints = getPoints(supplierCounts);
+
+  return (
+    <div>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="font-semibold text-slate-900">
+            Registration activity
+          </h3>
+
+          <p className="mt-1 text-xs text-slate-500">
+            Daily salon and supplier registrations over the last 7 days
+          </p>
+        </div>
+
+        <div className="flex items-center gap-4 text-xs">
+          <span className="flex items-center gap-2 text-slate-600">
+            <span className="h-2.5 w-2.5 rounded-full bg-indigo-600" />
+            Salons
+          </span>
+
+          <span className="flex items-center gap-2 text-slate-600">
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+            Suppliers
+          </span>
+        </div>
+      </div>
+
+      <div className="w-full overflow-hidden">
+        <svg
+          viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+          className="h-auto w-full"
+          role="img"
+          aria-label="Salon and supplier registration activity chart"
+        >
+          {[0, 1, 2, 3].map((line) => {
+            const y =
+              topPadding +
+              (usableHeight / 3) * line;
+
+            return (
+              <g key={line}>
+                <line
+                  x1={leftPadding}
+                  y1={y}
+                  x2={chartWidth - rightPadding}
+                  y2={y}
+                  stroke="#e2e8f0"
+                  strokeDasharray="4 4"
+                />
+
+                <text
+                  x={leftPadding - 10}
+                  y={y + 4}
+                  textAnchor="end"
+                  fontSize="10"
+                  fill="#94a3b8"
+                >
+                  {Math.ceil(maxValue - (maxValue / 3) * line)}
+                </text>
+              </g>
+            );
+          })}
+
+          <polyline
+            points={salonPoints}
+            fill="none"
+            stroke="#4f46e5"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          <polyline
+            points={supplierPoints}
+            fill="none"
+            stroke="#10b981"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          {salonCounts.map((value, index) => {
+            const x =
+              leftPadding +
+              (index / 6) * usableWidth;
+
+            const y =
+              topPadding +
+              usableHeight -
+              (value / maxValue) * usableHeight;
+
+            return (
+              <circle
+                key={`salon-${index}`}
+                cx={x}
+                cy={y}
+                r="4"
+                fill="#4f46e5"
+                stroke="white"
+                strokeWidth="2"
+              />
+            );
+          })}
+
+          {supplierCounts.map((value, index) => {
+            const x =
+              leftPadding +
+              (index / 6) * usableWidth;
+
+            const y =
+              topPadding +
+              usableHeight -
+              (value / maxValue) * usableHeight;
+
+            return (
+              <circle
+                key={`supplier-${index}`}
+                cx={x}
+                cy={y}
+                r="4"
+                fill="#10b981"
+                stroke="white"
+                strokeWidth="2"
+              />
+            );
+          })}
+
+          {days.map(({ label }, index) => {
+            const x =
+              leftPadding +
+              (index / 6) * usableWidth;
+
+            return (
+              <text
+                key={label + index}
+                x={x}
+                y={chartHeight - 5}
+                textAnchor="middle"
+                fontSize="10"
+                fill="#64748b"
+              >
+                {label}
+              </text>
+            );
+          })}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+function EmptyState({
+  message,
+}: {
+  message: string;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center py-10 text-center">
+      <div className="mb-3 rounded-full bg-slate-100 p-3">
+        <CircleStackIcon className="h-6 w-6 text-slate-400" />
+      </div>
+
+      <p className="text-sm font-medium text-slate-700">
+        No records available
+      </p>
+
+      <p className="mt-1 max-w-xs text-xs text-slate-500">
+        {message}
+      </p>
+    </div>
+  );
+}
+
+export default function DashboardPage() {
+  const [salons, setSalons] = useState<Salon[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+
+  const [loadingSalons, setLoadingSalons] = useState(true);
+  const [loadingSuppliers, setLoadingSuppliers] = useState(true);
+
+  const [salonError, setSalonError] = useState("");
+  const [supplierError, setSupplierError] = useState("");
+
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+
+  const fetchDashboardData = useCallback(async () => {
+    const token = localStorage.getItem("adminToken");
+
+    if (!token) {
+      window.location.href = "/";
+      return;
+    }
+
+    const authorization = token.startsWith("Bearer ")
+      ? token
+      : `Bearer ${token}`;
+
+    setLoadingSalons(true);
+    setLoadingSuppliers(true);
+
+    setSalonError("");
+    setSupplierError("");
+
+    const headers = {
+      Authorization: authorization,
+      Accept: "application/json",
+    };
+
+    const fetchCollection = async (
+      endpoint: string,
+      label: string
+    ): Promise<unknown> => {
+      const response = await fetch(endpoint, {
+        method: "GET",
+        headers,
+        cache: "no-store",
+      });
+
+      if (response.status === 401 || response.status === 403) {
+        throw new Error("AUTHENTICATION_ERROR");
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          `Unable to retrieve ${label} (${response.status})`
+        );
+      }
+
+      return response.json();
+    };
+
+    const results = await Promise.allSettled([
+      fetchCollection("/api/auth/salon", "salons"),
+      fetchCollection("/api/auth/supplier", "supplier"),
+    ]);
+
+    const authFailed = results.some(
+      (result) =>
+        result.status === "rejected" &&
+        result.reason instanceof Error &&
+        result.reason.message === "AUTHENTICATION_ERROR"
+    );
+
+    if (authFailed) {
+      localStorage.removeItem("adminToken");
+      localStorage.removeItem("adminRefreshToken");
+      localStorage.removeItem("adminData");
+
+      window.location.href = "/";
+      return;
+    }
+
+    if (results[0].status === "fulfilled") {
+      const salonData = extractRecords(results[0].value);
+
+      setSalons(
+        salonData.map((record, index) => ({
+          id: Number(record.id ?? record.salonId ?? index + 1),
+          name: getString(record, ["name", "salonName", "businessName"], "Unnamed salon"),
+          ownerFullName:
+            getString(record, [
+              "ownerFullName",
+              "ownerName",
+              "fullName",
+              "contactName",
+            ]) ||
+            `${getString(record, ["ownerFirstName", "firstName"])} ${getString(record, ["ownerLastName", "lastName"])}`
+              .trim(),
+          city: getString(record, ["city", "businessCity"]),
+          status: getString(record, ["status", "approvalStatus"], "UNKNOWN"),
+          createdAt: getString(record, ["createdAt", "created_at", "registeredAt"]),
+        }))
+      );
+    } else {
+      console.error("Salon dashboard error:", results[0].reason);
+
+      setSalonError(
+        results[0].reason instanceof Error
+          ? results[0].reason.message
+          : "Failed to load salon data."
+      );
+    }
+
+    if (results[1].status === "fulfilled") {
+      const supplierData = extractRecords(results[1].value);
+
+      console.log("Suppliers returned by API:", results[1].value);
+
+      setSuppliers(
+        supplierData.map((record, index) =>
+          normalizeSupplier(record, index)
+        )
+      );
+    } else {
+      console.error("Supplier dashboard error:", results[1].reason);
+
+      setSupplierError(
+        results[1].reason instanceof Error
+          ? results[1].reason.message
+          : "Failed to load supplier data."
+      );
+    }
+
+    if (
+      results[0].status === "fulfilled" ||
+      results[1].status === "fulfilled"
+    ) {
+      setLastUpdated(new Date());
+    }
+
+    setLoadingSalons(false);
+    setLoadingSuppliers(false);
+  }, []);
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, [fetchDashboardData]);
+
+  const salonStats = useMemo(() => {
+    const active = salons.filter(
+      (salon) =>
+        ["ACTIVE", "APPROVED"].includes(salon.status?.toUpperCase())
+    ).length;
+
+    const pending = salons.filter(
+      (salon) =>
+        ["PENDING", "PENDING_APPROVAL"].includes(salon.status?.toUpperCase())
+    ).length;
+
+    const rejected = salons.filter(
+      (salon) =>
+        salon.status?.toUpperCase() === "REJECTED"
+    ).length;
+
+    return {
+      total: salons.length,
+      active,
+      pending,
+      rejected,
+    };
+  }, [salons]);
+
+  const supplierStats = useMemo(() => {
+    const active = suppliers.filter(
+      (supplier) =>
+        ["ACTIVE", "APPROVED"].includes(supplier.status?.toUpperCase())
+    ).length;
+
+    const pending = suppliers.filter(
+      (supplier) =>
+        ["PENDING", "PENDING_APPROVAL"].includes(supplier.status?.toUpperCase())
+    ).length;
+
+    const rejected = suppliers.filter(
+      (supplier) =>
+        supplier.status?.toUpperCase() === "REJECTED"
+    ).length;
+
+    return {
+      total: suppliers.length,
+      active,
+      pending,
+      rejected,
+    };
+  }, [suppliers]);
+
+  const recentRegistrations = useMemo<Registration[]>(() => {
+    const salonRegistrations: Registration[] = salons.map(
+      (salon) => ({
+        id: salon.id,
+        name: salon.name,
+        type: "Salon",
+        owner: salon.ownerFullName || "—",
+        city: salon.city || "—",
+        status: salon.status || "UNKNOWN",
+        createdAt: salon.createdAt,
+      })
+    );
+
+    const supplierRegistrations: Registration[] =
+      suppliers.map((supplier) => ({
+        id: supplier.id,
+        name: supplier.name,
+        type: "Supplier",
+        owner: supplier.ownerFullName || "—",
+        city: supplier.city || "—",
+        status: supplier.status || "UNKNOWN",
+        createdAt: supplier.createdAt,
+      }));
+
+    return [
+      ...salonRegistrations,
+      ...supplierRegistrations,
+    ]
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() -
+          new Date(a.createdAt).getTime()
+      )
+      .slice(0, 8);
+  }, [salons, suppliers]);
+
+  const newRegistrations = useMemo(() => {
+    return [...salons, ...suppliers].filter((item) =>
+      isWithinLastSevenDays(item.createdAt)
+    ).length;
+  }, [salons, suppliers]);
+
+  const totalLoading = loadingSalons || loadingSuppliers;
+
+  const handleRefresh = () => {
+    fetchDashboardData();
+  };
+
+  return (
+    <DashboardLayout>
+      <div className="min-h-screen bg-slate-50">
+        <div className="mx-auto max-w-[1600px] space-y-6 p-4 sm:p-6 lg:p-8">
+
+          {/* Page heading */}
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div>
+              <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-indigo-600">
+                <span>Administration</span>
+                <span className="text-slate-300">/</span>
+                <span>Overview</span>
+              </div>
+
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+                Platform Overview
+              </h1>
+
+              <p className="mt-1 text-sm text-slate-500">
+                Monitor salons, suppliers and platform activity from one place.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              {lastUpdated && (
+                <div className="hidden text-right sm:block">
+                  <p className="text-xs text-slate-400">
+                    Last updated
+                  </p>
+
+                  <p className="text-xs font-medium text-slate-600">
+                    {lastUpdated.toLocaleTimeString("en-GB", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </p>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleRefresh}
+                disabled={totalLoading}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ArrowPathIcon
+                  className={`h-4 w-4 ${
+                    totalLoading ? "animate-spin" : ""
+                  }`}
+                />
+                Refresh
+              </button>
+            </div>
+          </div>
+
+          {/* Error states */}
+          {salonError && (
+            <div className="flex items-start gap-3 rounded-lg border border-rose-200 bg-rose-50 p-4">
+              <ExclamationCircleIcon className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+
+              <div>
+                <p className="text-sm font-semibold text-rose-800">
+                  Salon data could not be loaded
+                </p>
+
+                <p className="mt-1 text-sm text-rose-700">
+                  {salonError}
+                </p>              
+                </div>
+            </div>
+          )}
+
+          {supplierError && (
+            <div className="flex items-start gap-3 rounded-lg border border-rose-200 bg-rose-50 p-4">
+              <ExclamationCircleIcon className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+
+              <div>
+                <p className="text-sm font-semibold text-rose-800">
+                  Supplier data could not be loaded
+                </p>
+
+                <p className="mt-1 text-sm text-rose-700">
+                  {supplierError}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Platform KPIs */}
+          <section>
+            <div className="mb-4">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+                Platform statistics
+              </h2>
+
+              <p className="mt-1 text-xs text-slate-400">
+                Overall business performance
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard
+                title="Total Salons"
+                value={salonStats.total}
+                description="Registered salon businesses"
+                icon={BuildingOffice2Icon}
+                accent="bg-indigo-50 text-indigo-600"
+                loading={loadingSalons}
+              />
+
+              <StatCard
+                title="Total Suppliers"
+                value={supplierStats.total}
+                description="Registered supplier businesses"
+                icon={TruckIcon}
+                accent="bg-emerald-50 text-emerald-600"
+                loading={loadingSuppliers}
+              />
+
+              <StatCard
+                title="Total Customers"
+                value={null}
+                description="Customer data source not connected"
+                icon={UsersIcon}
+                accent="bg-sky-50 text-sky-600"
+              />
+
+              <StatCard
+                title="Total Bookings"
+                value={null}
+                description="Booking data source not connected"
+                icon={CalendarDaysIcon}
+                accent="bg-amber-50 text-amber-600"
+              />
+            </div>
+          </section>
+
+          {/* Secondary statistics */}
+          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="rounded-lg bg-emerald-50 p-2.5">
+                  <CheckCircleIcon className="h-5 w-5 text-emerald-600" />
+                </div>
+
+                <div>
+                  <p className="text-xs text-slate-500">
+                    Active salons
+                  </p>
+
+                  <p className="text-xl font-semibold text-slate-900">
+                    {loadingSalons ? "—" : formatNumber(salonStats.active)}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="rounded-lg bg-amber-50 p-2.5">
+                  <ClockIcon className="h-5 w-5 text-amber-600" />
+                </div>
+
+                <div>
+                  <p className="text-xs text-slate-500">
+                    Pending salon approvals
+                  </p>
+
+                  <p className="text-xl font-semibold text-slate-900">
+                    {loadingSalons ? "—" : formatNumber(salonStats.pending)}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="rounded-lg bg-emerald-50 p-2.5">
+                  <TruckIcon className="h-5 w-5 text-emerald-600" />
+                </div>
+
+                <div>
+                  <p className="text-xs text-slate-500">
+                    Active suppliers
+                  </p>
+
+                  <p className="text-xl font-semibold text-slate-900">
+                    {loadingSuppliers ? "—" : formatNumber(supplierStats.active)}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="rounded-lg bg-violet-50 p-2.5">
+                  <ArrowTrendingUpIcon className="h-5 w-5 text-violet-600" />
+                </div>
+
+                <div>
+                  <p className="text-xs text-slate-500">
+                    New registrations
+                  </p>
+
+                  <p className="text-xl font-semibold text-slate-900">
+                    {totalLoading ? "—" : formatNumber(newRegistrations)}
+                  </p>
+
+                  <p className="text-[11px] text-slate-400">
+                    Last 7 days · salons and suppliers
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Analytics */}
+          <section className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
+              <div className="mb-5 flex items-center gap-2">
+                <ChartBarIcon className="h-5 w-5 text-slate-500" />
+
+                <h2 className="font-semibold text-slate-900">
+                  Platform analytics
+                </h2>
+              </div>
+
+              {totalLoading ? (
+                <div className="h-48 animate-pulse rounded-lg bg-slate-50" />
+              ) : (
+                <RegistrationChart
+                  salons={salons}
+                  suppliers={suppliers}
+                />
+              )}
+            </div>
+
+            {/* Salon status overview */}
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="mb-5 flex items-center gap-2">
+                <ChartBarIcon className="h-5 w-5 text-slate-500" />
+
+                <h2 className="font-semibold text-slate-900">
+                  Salon status overview
+                </h2>
+              </div>
+
+              {loadingSalons ? (
+                <div className="h-40 animate-pulse rounded-lg bg-slate-50" />
+              ) : salons.length === 0 ? (
+                <EmptyState message="Salon statistics will appear when registration data is available." />
+              ) : (
+                <div className="space-y-5">
+                  {[
+                    {
+                      label: "Active",
+                      value: salonStats.active,
+                      color: "bg-emerald-500",
+                    },
+                    {
+                      label: "Pending",
+                      value: salonStats.pending,
+                      color: "bg-amber-500",
+                    },
+                    {
+                      label: "Rejected",
+                      value: salonStats.rejected,
+                      color: "bg-rose-500",
+                    },
+                  ].map((item) => {
+                    const percentage =
+                      (item.value / salonStats.total) * 100;
+
+                    return (
+                      <div key={item.label}>
+                        <div className="mb-2 flex items-center justify-between text-sm">
+                          <span className="text-slate-600">
+                            {item.label}
+                          </span>
+
+                          <span className="font-semibold text-slate-900">
+                            {item.value}
+
+                            <span className="ml-1 text-xs font-normal text-slate-400">
+                              ({percentage.toFixed(0)}%)
+                            </span>
+                          </span>
+                        </div>
+
+                        <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className={`h-full rounded-full ${item.color}`}
+                            style={{ width: `${percentage}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  <div className="border-t border-slate-100 pt-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-slate-500">
+                        Total salons
+                      </span>
+
+                      <span className="text-lg font-bold text-slate-900">
+                        {formatNumber(salonStats.total)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Supplier status overview */}
+          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div>
+                <div className="flex items-center gap-2">
+                  <TruckIcon className="h-5 w-5 text-emerald-600" />
+
+                  <h2 className="font-semibold text-slate-900">
+                    Supplier status overview
+                  </h2>
+                </div>
+
+                <p className="mt-1 text-xs text-slate-500">
+                  Registration and approval status of suppliers
+                </p>
+              </div>
+
+              <Link
+                href="/dashboard/suppliers"
+                className="inline-flex items-center gap-2 text-sm font-medium text-indigo-600 hover:text-indigo-700"
+              >
+                Manage suppliers
+                <ArrowRightIcon className="h-4 w-4" />
+              </Link>
+            </div>
+
+            {loadingSuppliers ? (
+              <div className="h-24 animate-pulse rounded-lg bg-slate-50" />
+            ) : supplierError ? (
+              <EmptyState message="Supplier statistics are unavailable because the supplier service could not be reached." />
+            ) : suppliers.length === 0 ? (
+              <EmptyState message="Supplier statistics will appear when supplier registrations are available." />
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                {[
+                  {
+                    label: "Active suppliers",
+                    value: supplierStats.active,
+                    color: "text-emerald-600",
+                    background: "bg-emerald-50",
+                    icon: CheckCircleIcon,
+                  },
+                  {
+                    label: "Pending suppliers",
+                    value: supplierStats.pending,
+                    color: "text-amber-600",
+                    background: "bg-amber-50",
+                    icon: ClockIcon,
+                  },
+                  {
+                    label: "Rejected suppliers",
+                    value: supplierStats.rejected,
+                    color: "text-rose-600",
+                    background: "bg-rose-50",
+                    icon: XCircleIcon,
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    className="flex items-center gap-3 rounded-lg border border-slate-100 p-4"
+                  >
+                    <div className={`rounded-lg p-3 ${item.background} ${item.color}`}>
+                      <item.icon className="h-5 w-5" />
+                    </div>
+
+                    <div>
+                      <p className="text-xs text-slate-500">
+                        {item.label}
+                      </p>
+
+                      <p className="mt-1 text-xl font-semibold text-slate-900">
+                        {formatNumber(item.value)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Business areas */}
+          <section>
+            <div className="mb-4">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+                Business management
+              </h2>
+
+              <p className="mt-1 text-xs text-slate-400">
+                Manage the different areas of the Krownbraids platform
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {[
+                {
+                  title: "Salon Management",
+                  description: "Manage salon profiles and approvals.",
+                  href: "/dashboard/salons",
+                  icon: BuildingOffice2Icon,
+                  color: "bg-indigo-50 text-indigo-600",
+                },
+                {
+                  title: "Supplier Management",
+                  description: "Manage suppliers and their registrations.",
+                  href: "/dashboard/suppliers",
+                  icon: TruckIcon,
+                  color: "bg-emerald-50 text-emerald-600",
+                },
+                {
+                  title: "Customer Management",
+                  description: "View and manage platform customers.",
+                  href: "/dashboard/customers",
+                  icon: UsersIcon,
+                  color: "bg-sky-50 text-sky-600",
+                },
+                {
+                  title: "Booking Management",
+                  description: "Monitor salon bookings and appointments.",
+                  href: "/dashboard/bookings",
+                  icon: CalendarDaysIcon,
+                  color: "bg-amber-50 text-amber-600",
+                },
+                {
+                  title: "Supplier Orders",
+                  description: "Manage supplier orders and transactions.",
+                  href: "/dashboard/orders",
+                  icon: ShoppingBagIcon,
+                  color: "bg-violet-50 text-violet-600",
+                },
+                {
+                  title: "Admin Management",
+                  description: "Manage platform administrators.",
+                  href: "/dashboard/admins",
+                  icon: ShieldCheckIcon,
+                  color: "bg-rose-50 text-rose-600",
+                },
+                {
+                  title: "Subscriptions",
+                  description: "Manage plans and subscription activity.",
+                  href: "/dashboard/subscriptions",
+                  icon: ArrowTrendingUpIcon,
+                  color: "bg-cyan-50 text-cyan-600",
+                },
+                {
+                  title: "Platform Settings",
+                  description: "Configure platform preferences.",
+                  href: "/dashboard/settings",
+                  icon: Cog6ToothIcon,
+                  color: "bg-slate-100 text-slate-600",
+                },
+              ].map((item) => (
+                <Link
+                  key={item.title}
+                  href={item.href}
+                  className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md"
+                >
+                  <div className="flex items-start justify-between">
+                    <div className={`rounded-lg p-3 ${item.color}`}>
+                      <item.icon className="h-6 w-6" />
+                    </div>
+
+                    <ArrowRightIcon className="h-4 w-4 text-slate-300 transition group-hover:translate-x-1 group-hover:text-indigo-600" />
+                  </div>
+
+                  <h3 className="mt-4 font-semibold text-slate-900">
+                    {item.title}
+                  </h3>
+
+                  <p className="mt-1 text-sm leading-5 text-slate-500">
+                    {item.description}
+                  </p>
+                </Link>
+              ))}
+            </div>
+          </section>
+
+          {/* Recent registrations */}
+          <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center">
+              <div>
+                <h2 className="font-semibold text-slate-900">
+                  Recent business registrations
+                </h2>
+
+                <p className="mt-1 text-xs text-slate-500">
+                  Latest salon and supplier registrations
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href="/dashboard/salons"
+                  className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
+                >
+                  View salons
+                </Link>
+
+                <Link
+                  href="/dashboard/suppliers"
+                  className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
+                >
+                  View suppliers
+                </Link>
+              </div>
+            </div>
+
+            {totalLoading ? (
+              <div className="space-y-3 p-5">
+                {[1, 2, 3, 4].map((item) => (
+                  <div
+                    key={item}
+                    className="h-12 animate-pulse rounded-lg bg-slate-50"
+                  />
+                ))}
+              </div>
+            ) : recentRegistrations.length === 0 ? (
+              <EmptyState message="There are no recent registrations to display." />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[750px] text-left">
+                  <thead className="bg-slate-50">
+                    <tr className="text-xs uppercase tracking-wider text-slate-500">
+                      <th className="px-5 py-3 font-medium">Business</th>
+                      <th className="px-5 py-3 font-medium">Type</th>
+                      <th className="px-5 py-3 font-medium">Owner</th>
+                      <th className="px-5 py-3 font-medium">Location</th>
+                      <th className="px-5 py-3 font-medium">Registered</th>
+                      <th className="px-5 py-3 font-medium">Status</th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-slate-100">
+                    {recentRegistrations.map((item, index) => (
+                      <tr
+                        key={`${item.type}-${item.id}-${index}`}
+                        className="transition hover:bg-slate-50"
+                      >
+                        <td className="px-5 py-4">
+                          <div className="font-medium text-slate-900">
+                            {item.name}
+                          </div>
+
+                          <div className="text-xs text-slate-400">
+                            ID: {item.id}
+                          </div>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span
+                            className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                              item.type === "Salon"
+                                ? "bg-indigo-50 text-indigo-700"
+                                : "bg-emerald-50 text-emerald-700"
+                            }`}
+                          >
+                            {item.type}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4 text-sm text-slate-600">
+                          {item.owner}
+                        </td>
+
+                        <td className="px-5 py-4 text-sm text-slate-600">
+                          {item.city}
+                        </td>
+
+                        <td className="px-5 py-4 text-sm text-slate-500">
+                          {formatDate(item.createdAt)}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-xs font-medium ${getStatusClass(item.status)}`}
+                          >
+                            {formatStatus(item.status)}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div className="flex flex-col justify-between gap-2 border-t border-slate-100 px-5 py-4 text-xs text-slate-500 sm:flex-row">
+              <span>
+                {recentRegistrations.length} recent registration
+                {recentRegistrations.length !== 1 ? "s" : ""}
+              </span>
+
+              <span>
+                {formatNumber(salons.length)} salons · {formatNumber(suppliers.length)} suppliers
+              </span>
+            </div>
+          </section>
+
+          {/* Footer */}
+          <div className="flex flex-col justify-between gap-2 border-t border-slate-200 pt-4 text-xs text-slate-400 sm:flex-row">
+            <p>Krownbraids Platform Administration</p>
+
+            <p>
+              Dashboard data reflects connected services only.
+            </p>
+          </div>
+
+        </div>
+      </div>
+    </DashboardLayout>
   );
 }

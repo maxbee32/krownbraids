@@ -1,34 +1,25 @@
 // app/dashboard/subscriptions/page.tsx
 "use client";
+
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import {
-  ChevronLeftIcon,
-  BuildingOfficeIcon,
   MagnifyingGlassIcon,
   PlusIcon,
   CheckCircleIcon,
   XCircleIcon,
   PencilSquareIcon,
   TrashIcon,
-  Bars3Icon,
   XMarkIcon,
-  HomeIcon,
-  CalendarIcon,
-  UserGroupIcon,
-  TruckIcon,
-  Cog6ToothIcon,
-  ArrowRightOnRectangleIcon,
-  ScissorsIcon,
-  CreditCardIcon,
-  UserPlusIcon,
-  TagIcon,
+  ArrowPathIcon,
   ExclamationTriangleIcon,
+  CreditCardIcon,
+  UserGroupIcon,
 } from "@heroicons/react/24/outline";
-import ThreeScene from "../../components/ThreeScene";
+import DashboardLayout from "../../components/DashboardLayout";
 
-interface Plan {
+// ─── Types ───
+interface SalonPlan {
   id: number;
   name: string;
   code: string;
@@ -42,481 +33,410 @@ interface Plan {
   prioritySupport: boolean;
   customBranding: boolean;
   popular: boolean;
-  isActive: boolean;
+  active: boolean;
   createdAt?: string;
   updatedAt?: string;
   subscriberCount?: number;
 }
 
-export default function SubscriptionsPage() {
+type FeatureKey =
+  | "onlineBooking"
+  | "analytics"
+  | "prioritySupport"
+  | "customBranding"
+  | "popular";
+
+const FEATURES: { key: FeatureKey; label: string }[] = [
+  { key: "onlineBooking", label: "Online booking" },
+  { key: "analytics", label: "Analytics" },
+  { key: "prioritySupport", label: "Priority support" },
+  { key: "customBranding", label: "Custom branding" },
+  { key: "popular", label: "Popular (featured)" },
+];
+
+const emptyForm = {
+  name: "",
+  code: "",
+  description: "",
+  monthlyPrice: "",
+  yearlyPrice: "",
+  maxServices: "",
+  maxBookingsPerMonth: "",
+  onlineBooking: false,
+  analytics: false,
+  prioritySupport: false,
+  customBranding: false,
+  popular: false,
+};
+
+const emptyDeleteModal = {
+  isOpen: false,
+  planId: null as number | null,
+  planName: "",
+};
+
+const inputClass =
+  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-[13px] text-slate-800 placeholder:text-slate-400 transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
+
+const labelClass =
+  "mb-1.5 block text-[12px] font-semibold text-slate-600";
+
+// Accent bar colour per well-known plan name
+const getPlanAccent = (name: string): string => {
+  const accents: Record<string, string> = {
+    starter: "bg-sky-500",
+    professional: "bg-blue-600",
+    enterprise: "bg-indigo-600",
+    premium: "bg-violet-600",
+  };
+
+  return accents[name.toLowerCase()] || "bg-slate-400";
+};
+
+export default function SalonPlansPage() {
   const router = useRouter();
+
+  // ─── State ───
   const [loading, setLoading] = useState(true);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [plans, setPlans] = useState<SalonPlan[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [editingPlan, setEditingPlan] = useState<Plan | null>(null);
-  const [logoutLoading, setLogoutLoading] = useState(false);
-  const [plans, setPlans] = useState<Plan[]>([]);
-  const [loadingPlans, setLoadingPlans] = useState(true);
-  const [formData, setFormData] = useState({
-    name: "",
-    code: "",
-    description: "",
-    monthlyPrice: "",
-    yearlyPrice: "",
-    maxServices: "",
-    maxBookingsPerMonth: "",
-    onlineBooking: false,
-    analytics: false,
-    prioritySupport: false,
-    customBranding: false,
-    popular: false,
-  });
-  const [alert, setAlert] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [deleteModal, setDeleteModal] = useState<{ isOpen: boolean; planId: number | null; planName: string }>({
-    isOpen: false,
-    planId: null,
-    planName: "",
-  });
+  const [filterStatus, setFilterStatus] = useState("All");
+  const [showFormModal, setShowFormModal] = useState(false);
+  const [editingPlan, setEditingPlan] = useState<SalonPlan | null>(null);
+  const [formData, setFormData] = useState(emptyForm);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
+  const [deleteModal, setDeleteModal] = useState(emptyDeleteModal);
+  const [alert, setAlert] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
 
-  // Navigation items
-  const navItems = [
-    { name: "Dashboard", icon: HomeIcon, href: "/dashboard", current: false },
-    { name: "Bookings", icon: CalendarIcon, href: "/dashboard/bookings", current: false },
-    { name: "Salons", icon: BuildingOfficeIcon, href: "/dashboard/salons", current: false },
-    { name: "Suppliers", icon: TruckIcon, href: "/dashboard/suppliers", current: false },
-    { name: "Customers", icon: UserGroupIcon, href: "/dashboard/customers", current: false },
-    { name: "Users", icon: UserPlusIcon, href: "/dashboard/users", current: false },
-    { name: "Categories", icon: TagIcon, href: "/dashboard/categories", current: false },
-    { name: "Subscriptions", icon: CreditCardIcon, href: "/dashboard/subscriptions", current: true },
-    { name: "Supplier Plans", icon: TruckIcon, href: "/dashboard/supplier-subscriptions", current: false },
+  const statusFilters = ["All", "Active", "Inactive"];
 
-    { name: "Admin", icon: Cog6ToothIcon, href: "/dashboard/admin", current: false },
-  ];
-
-  // Fetch plans from API
-  const fetchPlans = async () => {
-    try {
-      setLoadingPlans(true);
-      const token = localStorage.getItem('adminToken');
-      
-      if (!token) {
-        router.push('/');
-        return;
-      }
-
-      const response = await fetch('/api/auth/subscription-plans', {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      const contentType = response.headers.get('content-type');
-      if (!contentType || !contentType.includes('application/json')) {
-        const text = await response.text();
-        console.error('Non-JSON response:', text.substring(0, 200));
-        loadFallbackPlans();
-        setLoadingPlans(false);
-        return;
-      }
-
-      if (response.ok) {
-        const data = await response.json();
-        console.log('Fetched plans:', data);
-        
-        let plansData = data.data || data || [];
-        if (!Array.isArray(plansData)) {
-          plansData = [];
-        }
-        
-        // Map the data to ensure isActive is properly set
-        const mappedPlans = plansData.map((p: any) => ({
-          ...p,
-          isActive: p.isActive === true || p.isActive === 'true' || p.active === true,
-        }));
-        
-        setPlans(mappedPlans);
-      } else {
-        const errorData = await response.json();
-        showAlert('error', errorData.message || 'Failed to fetch subscription plans');
-        loadFallbackPlans();
-      }
-    } catch (error) {
-      console.error('Error fetching plans:', error);
-      showAlert('error', 'Failed to fetch subscription plans');
-      loadFallbackPlans();
-    } finally {
-      setLoadingPlans(false);
-    }
-  };
-
-  // Fallback plans if API fails
-  const loadFallbackPlans = () => {
-    setPlans([
-      {
-        id: 1,
-        name: "Starter",
-        code: "STARTER",
-        description: "Perfect for new salons getting started",
-        monthlyPrice: 29,
-        yearlyPrice: 290,
-        maxServices: 10,
-        maxBookingsPerMonth: 50,
-        onlineBooking: true,
-        analytics: false,
-        prioritySupport: false,
-        customBranding: false,
-        popular: false,
-        isActive: true,
-        subscriberCount: 45,
-      },
-      {
-        id: 2,
-        name: "Professional",
-        code: "PROFESSIONAL",
-        description: "For growing salons with more demand",
-        monthlyPrice: 49,
-        yearlyPrice: 490,
-        maxServices: 25,
-        maxBookingsPerMonth: 200,
-        onlineBooking: true,
-        analytics: true,
-        prioritySupport: true,
-        customBranding: false,
-        popular: true,
-        isActive: true,
-        subscriberCount: 78,
-      },
-      {
-        id: 3,
-        name: "Enterprise",
-        code: "ENTERPRISE",
-        description: "For large salons and chains",
-        monthlyPrice: 99,
-        yearlyPrice: 990,
-        maxServices: 100,
-        maxBookingsPerMonth: 1000,
-        onlineBooking: true,
-        analytics: true,
-        prioritySupport: true,
-        customBranding: true,
-        popular: false,
-        isActive: true,
-        subscriberCount: 34,
-      },
-    ]);
-  };
-
-  useEffect(() => {
-    const token = localStorage.getItem('adminToken');
-    if (!token) {
-      router.push("/");
-      return;
-    }
-    fetchPlans();
-    setLoading(false);
-  }, [router]);
-
-  const showAlert = (type: 'success' | 'error', message: string) => {
+  // ─── Alert ───
+  const showAlert = (type: "success" | "error", message: string) => {
     setAlert({ type, message });
     setTimeout(() => setAlert(null), 5000);
   };
 
-  const handleAddPlan = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (!formData.name || !formData.code || !formData.monthlyPrice || !formData.maxServices || !formData.maxBookingsPerMonth) {
-      showAlert('error', 'Please fill in all required fields');
-      return;
+  // ─── Helpers ───
+  const normalizePlan = (p: any): SalonPlan => ({
+    ...p,
+    active:
+      p.isActive === true ||
+      p.isActive === "true" ||
+      p.active === true ||
+      p.active === "true",
+  });
+
+  const buildPayload = () => ({
+    name: formData.name,
+    code: formData.code.toUpperCase(),
+    description: formData.description,
+    monthlyPrice: parseFloat(formData.monthlyPrice),
+    yearlyPrice:
+      parseFloat(formData.yearlyPrice) ||
+      parseFloat(formData.monthlyPrice) * 10,
+    maxServices: parseInt(formData.maxServices),
+    maxBookingsPerMonth: parseInt(formData.maxBookingsPerMonth),
+    onlineBooking: formData.onlineBooking,
+    analytics: formData.analytics,
+    prioritySupport: formData.prioritySupport,
+    customBranding: formData.customBranding,
+    popular: formData.popular,
+  });
+
+  // Returns parsed JSON, or null when the server didn't send JSON
+  const readJson = async (response: Response) => {
+    const contentType = response.headers.get("content-type");
+
+    if (!contentType || !contentType.includes("application/json")) {
+      const text = await response.text();
+
+      console.error("Non-JSON response:", text.substring(0, 200));
+
+      if (text.includes("<!DOCTYPE") || text.includes("<html")) {
+        showAlert(
+          "error",
+          "API endpoint not found. Please check that the server is running."
+        );
+      } else {
+        showAlert("error", "Server error. Please try again.");
+      }
+
+      return null;
     }
 
+    return response.json();
+  };
+
+  // ─── Fetch plans ───
+  const fetchPlans = async () => {
     try {
-      const token = localStorage.getItem('adminToken');
-      
-      const payload = {
-        name: formData.name,
-        code: formData.code.toUpperCase(),
-        description: formData.description,
-        monthlyPrice: parseFloat(formData.monthlyPrice),
-        yearlyPrice: parseFloat(formData.yearlyPrice) || parseFloat(formData.monthlyPrice) * 10,
-        maxServices: parseInt(formData.maxServices),
-        maxBookingsPerMonth: parseInt(formData.maxBookingsPerMonth),
-        onlineBooking: formData.onlineBooking,
-        analytics: formData.analytics,
-        prioritySupport: formData.prioritySupport,
-        customBranding: formData.customBranding,
-        popular: formData.popular,
-      };
+      setLoading(true);
+      setFetchError(null);
 
-      console.log('Creating plan:', payload);
+      const token = localStorage.getItem("adminToken");
 
-      const response = await fetch('/api/auth/subscription-plans', {
-        method: 'POST',
+      if (!token) {
+        router.push("/");
+        return;
+      }
+
+      const response = await fetch("/api/auth/subscription-plans", {
+        method: "GET",
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
+          Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(payload),
       });
 
-      const contentType = response.headers.get('content-type');
-      if (!contentType || !contentType.includes('application/json')) {
+      const contentType = response.headers.get("content-type");
+
+      if (!contentType || !contentType.includes("application/json")) {
         const text = await response.text();
-        console.error('Non-JSON response:', text.substring(0, 200));
-        showAlert('error', 'Server error. Please try again.');
+
+        console.error("Non-JSON response:", text.substring(0, 200));
+
+        setFetchError("The server returned an unexpected response.");
         return;
       }
 
       const data = await response.json();
 
-      if (response.ok) {
-        showAlert('success', 'Subscription plan added successfully!');
-        setShowAddModal(false);
-        setFormData({
-          name: "",
-          code: "",
-          description: "",
-          monthlyPrice: "",
-          yearlyPrice: "",
-          maxServices: "",
-          maxBookingsPerMonth: "",
-          onlineBooking: false,
-          analytics: false,
-          prioritySupport: false,
-          customBranding: false,
-          popular: false,
-        });
-        fetchPlans();
-      } else {
-        showAlert('error', data.message || 'Failed to add subscription plan');
+      if (!response.ok) {
+        setFetchError(data?.message || "Failed to load salon plans.");
+        return;
       }
+
+      let plansData = data.data || data || [];
+
+      if (!Array.isArray(plansData)) {
+        plansData = [];
+      }
+
+      setPlans(plansData.map(normalizePlan));
     } catch (error) {
-      console.error('Error adding plan:', error);
-      showAlert('error', 'Failed to add subscription plan');
+      console.error("Error fetching salon plans:", error);
+      setFetchError("Unable to load salon plans.");
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleEditPlan = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (!editingPlan || !formData.name || !formData.code || !formData.monthlyPrice) {
-      showAlert('error', 'Please fill in all required fields');
+  useEffect(() => {
+    const token = localStorage.getItem("adminToken");
+
+    if (!token) {
+      router.push("/");
       return;
     }
 
+    fetchPlans();
+
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router]);
+
+  // ─── Modal open / close ───
+  const openAddModal = () => {
+    setEditingPlan(null);
+    setFormData(emptyForm);
+    setShowFormModal(true);
+  };
+
+  const openEditModal = (plan: SalonPlan) => {
+    setEditingPlan(plan);
+
+    setFormData({
+      name: plan.name,
+      code: plan.code,
+      description: plan.description || "",
+      monthlyPrice: plan.monthlyPrice?.toString() || "",
+      yearlyPrice: plan.yearlyPrice?.toString() || "",
+      maxServices: plan.maxServices?.toString() || "",
+      maxBookingsPerMonth: plan.maxBookingsPerMonth?.toString() || "",
+      onlineBooking: plan.onlineBooking || false,
+      analytics: plan.analytics || false,
+      prioritySupport: plan.prioritySupport || false,
+      customBranding: plan.customBranding || false,
+      popular: plan.popular || false,
+    });
+
+    setShowFormModal(true);
+  };
+
+  const closeFormModal = () => {
+    setShowFormModal(false);
+    setEditingPlan(null);
+    setFormData(emptyForm);
+  };
+
+  // ─── Create / update ───
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (
+      !formData.name ||
+      !formData.code ||
+      !formData.monthlyPrice ||
+      !formData.maxServices ||
+      !formData.maxBookingsPerMonth
+    ) {
+      showAlert("error", "Please fill in all required fields.");
+      return;
+    }
+
+    const isEdit = !!editingPlan;
+
     try {
-      const token = localStorage.getItem('adminToken');
-      
-      const payload = {
-        name: formData.name,
-        code: formData.code.toUpperCase(),
-        description: formData.description,
-        monthlyPrice: parseFloat(formData.monthlyPrice),
-        yearlyPrice: parseFloat(formData.yearlyPrice) || parseFloat(formData.monthlyPrice) * 10,
-        maxServices: parseInt(formData.maxServices),
-        maxBookingsPerMonth: parseInt(formData.maxBookingsPerMonth),
-        onlineBooking: formData.onlineBooking,
-        analytics: formData.analytics,
-        prioritySupport: formData.prioritySupport,
-        customBranding: formData.customBranding,
-        popular: formData.popular,
-      };
+      setIsSubmitting(true);
 
-      console.log('Updating plan:', editingPlan.id, payload);
+      const token = localStorage.getItem("adminToken");
 
-      const response = await fetch(`/api/auth/subscription-plans/${editingPlan.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
+      if (!token) {
+        router.push("/");
+        return;
+      }
 
-      const contentType = response.headers.get('content-type');
-      if (!contentType || !contentType.includes('application/json')) {
-        const text = await response.text();
-        console.error('Non-JSON response:', text.substring(0, 200));
-        
-        if (text.includes('<!DOCTYPE') || text.includes('<html')) {
-          showAlert('error', 'API endpoint not found. Please check if the server is running.');
-        } else {
-          showAlert('error', `Server error: ${text.substring(0, 100)}`);
+      const response = await fetch(
+        isEdit
+          ? `/api/auth/subscription-plans/${editingPlan!.id}`
+          : "/api/auth/subscription-plans",
+        {
+          method: isEdit ? "PUT" : "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(buildPayload()),
         }
-        return;
-      }
+      );
 
-      const data = await response.json();
+      const data = await readJson(response);
+
+      if (data === null) return;
 
       if (response.ok) {
-        showAlert('success', 'Plan updated successfully!');
-        setShowEditModal(false);
-        setEditingPlan(null);
-        setFormData({
-          name: "",
-          code: "",
-          description: "",
-          monthlyPrice: "",
-          yearlyPrice: "",
-          maxServices: "",
-          maxBookingsPerMonth: "",
-          onlineBooking: false,
-          analytics: false,
-          prioritySupport: false,
-          customBranding: false,
-          popular: false,
-        });
+        showAlert(
+          "success",
+          isEdit
+            ? "Salon plan updated successfully!"
+            : "Salon plan added successfully!"
+        );
+
+        closeFormModal();
         fetchPlans();
       } else {
-        showAlert('error', data.message || 'Failed to update plan');
+        showAlert(
+          "error",
+          data?.message || `Failed to ${isEdit ? "update" : "add"} salon plan`
+        );
       }
     } catch (error) {
-      console.error('Error updating plan:', error);
-      showAlert('error', 'Failed to update plan');
+      console.error("Save salon plan error:", error);
+
+      showAlert(
+        "error",
+        `Failed to ${isEdit ? "update" : "add"} salon plan`
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleToggleStatus = async (plan: Plan) => {
-    try {
-      const token = localStorage.getItem('adminToken');
-      const newStatus = !plan.isActive;
-      
-      console.log(`Toggling plan ${plan.id} (${plan.name}) from ${plan.isActive} to ${newStatus}`);
+  // ─── Activate / deactivate ───
+  const handleToggleStatus = async (plan: SalonPlan) => {
+    const newStatus = !plan.active;
 
-      // Build the full updated plan data
-      const updatedPlanData = {
-        name: plan.name,
-        code: plan.code,
-        description: plan.description,
-        monthlyPrice: plan.monthlyPrice,
-        yearlyPrice: plan.yearlyPrice,
-        maxServices: plan.maxServices,
-        maxBookingsPerMonth: plan.maxBookingsPerMonth,
-        onlineBooking: plan.onlineBooking,
-        analytics: plan.analytics,
-        prioritySupport: plan.prioritySupport,
-        customBranding: plan.customBranding,
-        popular: plan.popular,
-        isActive: newStatus,
-      };
+    try {
+      setTogglingId(plan.id);
+
+      const token = localStorage.getItem("adminToken");
+
+      if (!token) {
+        router.push("/");
+        return;
+      }
 
       // Try PATCH first
-      let response = await fetch(`/api/auth/subscription-plans/${plan.id}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ isActive: newStatus }),
-      });
-
-      // If PATCH fails, try PUT with full data
-      if (response.status === 404 || response.status === 405 || response.status === 500) {
-        console.log('PATCH failed, trying PUT as fallback...');
-        
-        response = await fetch(`/api/auth/subscription-plans/${plan.id}`, {
-          method: 'PUT',
+      let response = await fetch(
+        `/api/auth/subscription-plans/${plan.id}`,
+        {
+          method: "PATCH",
           headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`,
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify(updatedPlanData),
-        });
-      }
-
-      console.log('Response status:', response.status);
-
-      const contentType = response.headers.get('content-type');
-      if (!contentType || !contentType.includes('application/json')) {
-        const text = await response.text();
-        console.error('Non-JSON response:', text.substring(0, 200));
-        
-        if (text.includes('<!DOCTYPE') || text.includes('<html')) {
-          showAlert('error', 'API endpoint not found. Please check if the server is running.');
-        } else {
-          showAlert('error', `Server error: ${text.substring(0, 100)}`);
+          body: JSON.stringify({ isActive: newStatus }),
         }
-        return;
+      );
+
+      // If PATCH isn't supported, fall back to PUT with the full plan
+      if (
+        response.status === 404 ||
+        response.status === 405 ||
+        response.status === 500
+      ) {
+        response = await fetch(
+          `/api/auth/subscription-plans/${plan.id}`,
+          {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              name: plan.name,
+              code: plan.code,
+              description: plan.description,
+              monthlyPrice: plan.monthlyPrice,
+              yearlyPrice: plan.yearlyPrice,
+              maxServices: plan.maxServices,
+              maxBookingsPerMonth: plan.maxBookingsPerMonth,
+              onlineBooking: plan.onlineBooking,
+              analytics: plan.analytics,
+              prioritySupport: plan.prioritySupport,
+              customBranding: plan.customBranding,
+              popular: plan.popular,
+              isActive: newStatus,
+            }),
+          }
+        );
       }
 
-      const data = await response.json();
-      console.log('Toggle status response data:', data);
+      const data = await readJson(response);
+
+      if (data === null) return;
 
       if (response.ok) {
-        // Update the plan in the local state immediately
-        setPlans(prevPlans => {
-          const updatedPlans = prevPlans.map(p => 
-            p.id === plan.id 
-              ? { ...p, isActive: newStatus }
-              : p
-          );
-          console.log('Updated plans:', updatedPlans);
-          return updatedPlans;
-        });
-        
-        showAlert('success', `Plan ${newStatus ? 'activated' : 'deactivated'} successfully!`);
-        
-        // DO NOT call fetchPlans() here - it will revert your changes
+        setPlans((prev) =>
+          prev.map((p) =>
+            p.id === plan.id ? { ...p, active: newStatus } : p
+          )
+        );
+
+        showAlert(
+          "success",
+          `Salon plan ${newStatus ? "activated" : "deactivated"} successfully!`
+        );
       } else {
-        showAlert('error', data.message || 'Failed to update plan status');
+        showAlert(
+          "error",
+          data?.message || "Failed to update salon plan status"
+        );
       }
     } catch (error) {
-      console.error('Error toggling plan status:', error);
-      showAlert('error', 'Failed to update plan status');
+      console.error("Toggle salon plan status error:", error);
+      showAlert("error", "Failed to update salon plan status");
+    } finally {
+      setTogglingId(null);
     }
   };
 
-  const handleDeletePlan = async () => {
-    const { planId } = deleteModal;
-    if (!planId) return;
-
-    try {
-      const token = localStorage.getItem('adminToken');
-      
-      const response = await fetch(`/api/auth/subscription-plans/${planId}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      const contentType = response.headers.get('content-type');
-      
-      if (response.status === 204) {
-        setPlans(prevPlans => prevPlans.filter(p => p.id !== planId));
-        setDeleteModal({ isOpen: false, planId: null, planName: "" });
-        showAlert('success', 'Plan deleted successfully!');
-        return;
-      }
-
-      if (!contentType || !contentType.includes('application/json')) {
-        const text = await response.text();
-        console.error('Non-JSON response:', text.substring(0, 200));
-        showAlert('error', 'Server error. Please try again.');
-        setDeleteModal({ isOpen: false, planId: null, planName: "" });
-        return;
-      }
-
-      const data = await response.json();
-
-      if (response.ok) {
-        setPlans(prevPlans => prevPlans.filter(p => p.id !== planId));
-        setDeleteModal({ isOpen: false, planId: null, planName: "" });
-        showAlert('success', 'Plan deleted successfully!');
-      } else {
-        showAlert('error', data.message || 'Failed to delete plan');
-        setDeleteModal({ isOpen: false, planId: null, planName: "" });
-      }
-    } catch (error) {
-      console.error('Error deleting plan:', error);
-      showAlert('error', 'Failed to delete plan');
-      setDeleteModal({ isOpen: false, planId: null, planName: "" });
-    }
-  };
-
-  const openDeleteModal = (plan: Plan) => {
+  // ─── Delete ───
+  const openDeleteModal = (plan: SalonPlan) => {
     setDeleteModal({
       isOpen: true,
       planId: plan.id,
@@ -524,710 +444,711 @@ export default function SubscriptionsPage() {
     });
   };
 
-  const openEditModal = (plan: Plan) => {
-    setEditingPlan(plan);
-    setFormData({
-      name: plan.name,
-      code: plan.code,
-      description: plan.description || '',
-      monthlyPrice: plan.monthlyPrice.toString(),
-      yearlyPrice: plan.yearlyPrice?.toString() || '',
-      maxServices: plan.maxServices?.toString() || '',
-      maxBookingsPerMonth: plan.maxBookingsPerMonth?.toString() || '',
-      onlineBooking: plan.onlineBooking || false,
-      analytics: plan.analytics || false,
-      prioritySupport: plan.prioritySupport || false,
-      customBranding: plan.customBranding || false,
-      popular: plan.popular || false,
-    });
-    setShowEditModal(true);
-  };
+  const handleDeletePlan = async () => {
+    const { planId } = deleteModal;
 
-  const handleLogout = async () => {
-    setLogoutLoading(true);
+    if (!planId) return;
+
     try {
-      const token = localStorage.getItem('adminToken');
-      if (token) {
-        await fetch("/api/auth/logout", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token }),
-        });
+      setIsDeleting(true);
+
+      const token = localStorage.getItem("adminToken");
+
+      if (!token) {
+        router.push("/");
+        return;
       }
+
+      const response = await fetch(
+        `/api/auth/subscription-plans/${planId}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (response.status === 204) {
+        setPlans((prev) => prev.filter((p) => p.id !== planId));
+        setDeleteModal(emptyDeleteModal);
+        showAlert("success", "Salon plan deleted successfully!");
+        return;
+      }
+
+      const data = await readJson(response);
+
+      if (data === null) {
+        setDeleteModal(emptyDeleteModal);
+        return;
+      }
+
+      if (response.ok) {
+        setPlans((prev) => prev.filter((p) => p.id !== planId));
+        showAlert("success", "Salon plan deleted successfully!");
+      } else {
+        showAlert(
+          "error",
+          data?.message || "Failed to delete salon plan"
+        );
+      }
+
+      setDeleteModal(emptyDeleteModal);
     } catch (error) {
-      console.error("Logout error:", error);
+      console.error("Delete salon plan error:", error);
+      showAlert("error", "Failed to delete salon plan");
+      setDeleteModal(emptyDeleteModal);
+    } finally {
+      setIsDeleting(false);
     }
-    localStorage.removeItem('adminToken');
-    localStorage.removeItem('adminData');
-    router.push("/");
   };
 
-  // Stats
+  // ─── Stats & filtering ───
   const stats = {
     total: plans.length,
-    active: plans.filter((p) => p.isActive).length,
-    totalSubscribers: plans.reduce((acc, plan) => acc + (plan.subscriberCount || 0), 0),
-    revenue: plans.reduce((acc, plan) => acc + (plan.isActive ? plan.monthlyPrice : 0), 0),
+    active: plans.filter((p) => p.active).length,
+    subscribers: plans.reduce(
+      (acc, p) => acc + (p.subscriberCount || 0),
+      0
+    ),
+    avgPrice:
+      plans.length > 0
+        ? (
+            plans.reduce(
+              (acc, p) => acc + (Number(p.monthlyPrice) || 0),
+              0
+            ) / plans.length
+          ).toFixed(2)
+        : "0.00",
   };
 
-  const filteredPlans = plans.filter((plan) =>
-    plan.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    plan.code.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredPlans = plans.filter((plan) => {
+    const q = searchTerm.toLowerCase();
 
-  if (loading || loadingPlans) {
+    const matchesSearch =
+      plan.name.toLowerCase().includes(q) ||
+      plan.code.toLowerCase().includes(q);
+
+    const matchesStatus =
+      filterStatus === "All" ||
+      (filterStatus === "Active" && plan.active) ||
+      (filterStatus === "Inactive" && !plan.active);
+
+    return matchesSearch && matchesStatus;
+  });
+
+  // ─── Loading ───
+  if (loading) {
     return (
-      <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-gradient-to-br from-blue-950 via-indigo-900 to-blue-950">
-        <ThreeScene />
-        <div className="relative z-10 flex flex-col items-center gap-4">
-          <div className="h-12 w-12 animate-spin rounded-full border-4 border-blue-500/30 border-t-blue-500"></div>
-          <p className="text-sm text-blue-300/60">Loading subscriptions...</p>
+      <DashboardLayout title="Salon Plans">
+        <div className="min-h-screen bg-slate-50">
+          <div className="flex h-[50vh] items-center justify-center p-4 sm:p-6 lg:p-8">
+            <div className="flex flex-col items-center gap-3">
+              <div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-blue-600" />
+              <p className="text-[13px] font-medium text-slate-500">
+                Loading salon plans...
+              </p>
+            </div>
+          </div>
         </div>
-      </div>
+      </DashboardLayout>
     );
   }
 
   return (
-    <div className="h-screen flex flex-col bg-gradient-to-br from-blue-950 via-indigo-900 to-blue-950 overflow-hidden">
-      <ThreeScene />
+    <DashboardLayout
+      title="Salon Plans"
+      description="Subscription tiers salons pay for, with limits on services and bookings."
+      action={
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={fetchPlans}
+            className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+          >
+            <ArrowPathIcon className="h-4 w-4" />
+            Refresh
+          </button>
 
-      <div className="relative z-10 flex flex-col h-full">
-        {/* Top Navigation */}
-        <div className="flex items-center justify-between px-3 sm:px-4 md:px-6 lg:px-8 py-2.5 sm:py-3 bg-white/5 backdrop-blur-md border-b border-white/10 flex-shrink-0">
-          <div className="flex items-center gap-2 sm:gap-3">
-            <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="lg:hidden text-white/60 hover:text-white transition-colors p-1"
-            >
-              <Bars3Icon className="h-5 w-5 sm:h-6 sm:w-6" />
-            </button>
-            <Link href="/dashboard" className="text-white/60 hover:text-white transition-colors">
-              <ChevronLeftIcon className="h-5 w-5 sm:h-6 sm:w-6" />
-            </Link>
-            <div className="flex items-center gap-2">
-              <ScissorsIcon className="h-6 w-6 sm:h-7 sm:w-8 text-cyan-400" />
-              <div>
-                <h1 className="text-sm sm:text-base md:text-lg font-bold text-white">KROWNBRAIDS</h1>
-                <p className="hidden xs:block text-[8px] sm:text-[9px] md:text-[10px] text-blue-300/50 tracking-widest uppercase">Subscription Plans</p>
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 sm:gap-3 md:gap-4">
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="bg-gradient-to-r from-amber-500 to-orange-500 px-2 sm:px-3 md:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-xs sm:text-sm font-medium text-white shadow-lg hover:shadow-amber-500/30 transition-all hover:scale-[1.02] flex items-center gap-1.5 sm:gap-2"
-            >
-              <PlusIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-              <span className="hidden xs:inline">Add Plan</span>
-            </button>
-            <button
-              onClick={handleLogout}
-              disabled={logoutLoading}
-              className="text-xs sm:text-sm text-white/60 hover:text-white transition-colors px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg hover:bg-white/10 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {logoutLoading ? (
-                <svg className="animate-spin h-3.5 w-3.5 text-white/60" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-              ) : (
-                <>
-                  <ArrowRightOnRectangleIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  Logout
-                </>
-              )}
-            </button>
-          </div>
+          <button
+            onClick={openAddModal}
+            className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-blue-700"
+          >
+            <PlusIcon className="h-4 w-4" />
+            Add Salon Plan
+          </button>
         </div>
+      }
+    >
+      <div className="min-h-screen bg-slate-50">
+        <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+          {/* Alert Notifications */}
+          {alert && (
+            <div
+              className={`flex items-center gap-3 rounded-xl border p-3 ${
+                alert.type === "success"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-red-200 bg-red-50 text-red-700"
+              }`}
+            >
+              {alert.type === "success" ? (
+                <CheckCircleIcon className="h-5 w-5 shrink-0" />
+              ) : (
+                <ExclamationTriangleIcon className="h-5 w-5 shrink-0" />
+              )}
 
-        <div className="flex flex-1 overflow-hidden">
-          {/* Left Sidebar */}
-          <div className="hidden lg:block w-56 xl:w-64 border-r border-white/10 bg-gradient-to-b from-blue-950/50 to-indigo-950/50 backdrop-blur-sm flex-shrink-0 overflow-y-auto p-3 xl:p-4 space-y-1">
-            {navItems.map((item) => {
-              const IconComponent = item.icon;
-              return (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  className={`flex items-center gap-3 px-3 xl:px-4 py-2.5 rounded-xl transition-all duration-200 text-sm ${
-                    item.current
-                      ? "bg-white/10 text-white border border-white/20"
-                      : "text-blue-300/60 hover:text-white hover:bg-white/5"
-                  }`}
-                >
-                  <IconComponent className="h-5 w-5 flex-shrink-0" />
-                  <span className="font-medium">{item.name}</span>
-                  {item.current && (
-                    <span className="ml-auto h-1.5 w-1.5 rounded-full bg-cyan-400" />
-                  )}
-                </Link>
-              );
-            })}
-          </div>
+              <span className="text-[13px] font-medium">
+                {alert.message}
+              </span>
 
-          {/* Mobile Sidebar */}
-          {sidebarOpen && (
-            <>
-              <div
-                className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-                onClick={() => setSidebarOpen(false)}
-              />
-              <div className="fixed left-0 top-0 h-full w-[280px] bg-gradient-to-b from-blue-950 to-indigo-950 z-50 lg:hidden p-4 border-r border-white/10 overflow-y-auto">
-                <div className="flex items-center justify-between mb-6">
-                  <div className="flex items-center gap-2">
-                    <ScissorsIcon className="h-6 w-6 text-cyan-400" />
-                    <span className="text-sm font-bold text-white">KROWNBRAIDS</span>
-                  </div>
-                  <button
-                    onClick={() => setSidebarOpen(false)}
-                    className="text-white/60 hover:text-white transition-colors"
-                  >
-                    <XMarkIcon className="h-6 w-6" />
-                  </button>
-                </div>
-                <div className="space-y-1">
-                  {navItems.map((item) => {
-                    const IconComponent = item.icon;
-                    return (
-                      <Link
-                        key={item.name}
-                        href={item.href}
-                        onClick={() => setSidebarOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-200 ${
-                          item.current
-                            ? "bg-white/10 text-white border border-white/20"
-                            : "text-blue-300/60 hover:text-white hover:bg-white/5"
-                        }`}
-                      >
-                        <IconComponent className="h-5 w-5" />
-                        <span className="text-sm font-medium">{item.name}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-                <div className="absolute bottom-4 left-4 right-4">
-                  <button
-                    onClick={() => {
-                      setSidebarOpen(false);
-                      handleLogout();
-                    }}
-                    disabled={logoutLoading}
-                    className="w-full text-sm text-red-400/60 hover:text-red-400 transition-colors px-4 py-2.5 rounded-xl hover:bg-red-500/10 text-left flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {logoutLoading ? (
-                      <svg className="animate-spin h-4 w-4 text-red-400/60" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                      </svg>
-                    ) : (
-                      <>
-                        <ArrowRightOnRectangleIcon className="h-4 w-4" />
-                        Logout
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </>
+              <button
+                onClick={() => setAlert(null)}
+                className="ml-auto rounded-md p-1 opacity-60 transition-opacity hover:opacity-100"
+                aria-label="Dismiss notification"
+              >
+                <XMarkIcon className="h-4 w-4" />
+              </button>
+            </div>
           )}
 
-          {/* Main Content */}
-          <div className="flex-1 overflow-y-auto px-3 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-5 md:py-6">
-            {/* Alert */}
-            {alert && (
-              <div className={`mb-4 p-3 rounded-xl flex items-center gap-3 ${
-                alert.type === 'success' 
-                  ? 'bg-green-500/20 border border-green-400/30 text-green-400'
-                  : 'bg-red-500/20 border border-red-400/30 text-red-400'
-              }`}>
-                {alert.type === 'success' ? (
-                  <CheckCircleIcon className="h-5 w-5" />
-                ) : (
-                  <XCircleIcon className="h-5 w-5" />
-                )}
-                <span className="text-sm">{alert.message}</span>
-              </div>
-            )}
+          {/* Fetch Error */}
+          {fetchError && (
+            <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">
+              <XCircleIcon className="h-5 w-5 shrink-0" />
 
-            {/* Stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 md:gap-4 mb-4 sm:mb-5 md:mb-6">
-              <div className="bg-white/5 rounded-xl p-2.5 sm:p-3 border border-white/10">
-                <p className="text-[8px] sm:text-[10px] text-blue-300/50 uppercase tracking-wider">Total Plans</p>
-                <p className="text-base sm:text-lg md:text-xl font-bold text-white">{stats.total}</p>
+              <span className="text-[13px] font-medium">
+                {fetchError}
+              </span>
+
+              <button
+                onClick={fetchPlans}
+                className="ml-auto rounded-lg border border-red-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-red-700 transition-colors hover:bg-red-100"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {/* Stats Row */}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <p className="text-[12px] font-semibold uppercase tracking-wider text-slate-500">
+                  Salon Plans
+                </p>
+                <div className="rounded-lg bg-blue-50 p-2">
+                  <CreditCardIcon className="h-5 w-5 text-blue-600" />
+                </div>
               </div>
-              <div className="bg-white/5 rounded-xl p-2.5 sm:p-3 border border-white/10">
-                <p className="text-[8px] sm:text-[10px] text-green-400/50 uppercase tracking-wider">Active</p>
-                <p className="text-base sm:text-lg md:text-xl font-bold text-green-400">{stats.active}</p>
-              </div>
-              <div className="bg-white/5 rounded-xl p-2.5 sm:p-3 border border-white/10">
-                <p className="text-[8px] sm:text-[10px] text-purple-400/50 uppercase tracking-wider">Total Subscribers</p>
-                <p className="text-base sm:text-lg md:text-xl font-bold text-purple-400">{stats.totalSubscribers}</p>
-              </div>
-              <div className="bg-white/5 rounded-xl p-2.5 sm:p-3 border border-white/10">
-                <p className="text-[8px] sm:text-[10px] text-amber-400/50 uppercase tracking-wider">Monthly Revenue</p>
-                <p className="text-base sm:text-lg md:text-xl font-bold text-amber-400">£{stats.revenue}</p>
-              </div>
+
+              <p className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
+                {stats.total}
+              </p>
+
+              <p className="mt-1 text-[12px] text-slate-500">
+                Total subscription plans
+              </p>
             </div>
 
-            {/* Search */}
-            <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 md:gap-4 mb-4 sm:mb-5 md:mb-6">
-              <div className="flex-1 relative">
-                <MagnifyingGlassIcon className="absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 text-blue-300/30" />
-                <input
-                  type="text"
-                  placeholder="Search plans by name or code..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-lg sm:rounded-xl px-7 sm:px-9 py-1.5 sm:py-2 md:py-2.5 text-xs sm:text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-blue-400/50"
-                />
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <p className="text-[12px] font-semibold uppercase tracking-wider text-slate-500">
+                  Active Plans
+                </p>
+                <div className="rounded-lg bg-emerald-50 p-2">
+                  <CheckCircleIcon className="h-5 w-5 text-emerald-600" />
+                </div>
               </div>
+
+              <p className="mt-3 text-2xl font-bold tracking-tight text-emerald-600">
+                {stats.active}
+              </p>
+
+              <p className="mt-1 text-[12px] text-slate-500">
+                Currently available plans
+              </p>
             </div>
 
-            {/* Plans Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 md:gap-5">
-              {filteredPlans.map((plan) => {
-                const getColor = (name: string) => {
-                  const colors = {
-                    'starter': 'from-blue-500 to-cyan-500',
-                    'professional': 'from-purple-500 to-pink-500',
-                    'enterprise': 'from-amber-500 to-orange-500',
-                    'premium': 'from-red-500 to-pink-500',
-                  };
-                  return colors[name.toLowerCase() as keyof typeof colors] || 'from-gray-500 to-gray-600';
-                };
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <p className="text-[12px] font-semibold uppercase tracking-wider text-slate-500">
+                  Salon Subscribers
+                </p>
+                <div className="rounded-lg bg-indigo-50 p-2">
+                  <UserGroupIcon className="h-5 w-5 text-indigo-600" />
+                </div>
+              </div>
 
-                return (
-                  <div
-                    key={plan.id}
-                    className={`bg-white/5 backdrop-blur-sm rounded-xl sm:rounded-2xl border border-white/10 p-3 sm:p-4 hover:border-white/20 transition-all duration-300 hover:scale-[1.02] ${
-                      !plan.isActive ? 'opacity-60' : ''
-                    }`}
-                  >
-                    <div className={`h-1 w-full rounded-full bg-gradient-to-r ${getColor(plan.name)} mb-3`} />
+              <p className="mt-3 text-2xl font-bold tracking-tight text-indigo-600">
+                {stats.subscribers}
+              </p>
 
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-sm sm:text-base font-bold text-white">{plan.name}</h3>
+              <p className="mt-1 text-[12px] text-slate-500">
+                Across all subscription plans
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <p className="text-[12px] font-semibold uppercase tracking-wider text-slate-500">
+                  Avg. Monthly Price
+                </p>
+                <div className="rounded-lg bg-sky-50 p-2">
+                  <CreditCardIcon className="h-5 w-5 text-sky-600" />
+                </div>
+              </div>
+
+              <p className="mt-3 text-2xl font-bold tracking-tight text-sky-600">
+                £{stats.avgPrice}
+              </p>
+
+              <p className="mt-1 text-[12px] text-slate-500">
+                Average across all plans
+              </p>
+            </div>
+          </div>
+
+          {/* Filter Bar */}
+          <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative max-w-md flex-1">
+              <MagnifyingGlassIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+
+              <input
+                type="text"
+                placeholder="Search by plan name or code..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-4 text-[13px] text-slate-800 placeholder:text-slate-400 transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {statusFilters.map((status) => (
+                <button
+                  key={status}
+                  onClick={() => setFilterStatus(status)}
+                  className={`rounded-lg px-4 py-2 text-[12px] font-semibold transition-colors ${
+                    filterStatus === status
+                      ? "bg-blue-600 text-white shadow-sm"
+                      : "border border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Plans Grid */}
+          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {filteredPlans.map((plan) => {
+              const isToggling = togglingId === plan.id;
+
+              return (
+                <div
+                  key={plan.id}
+                  className={`flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${
+                    !plan.active ? "opacity-70" : ""
+                  }`}
+                >
+                  <div className={`h-1.5 w-full ${getPlanAccent(plan.name)}`} />
+
+                  <div className="p-5">
+                    {/* Header */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="truncate text-[15px] font-bold text-slate-900">
+                            {plan.name}
+                          </h3>
+
                           {plan.popular && (
-                            <span className="text-[8px] bg-gradient-to-r from-amber-500 to-orange-500 px-1.5 py-0.5 rounded-full text-white font-medium">
+                            <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
                               Popular
                             </span>
                           )}
                         </div>
-                        <p className="text-xl sm:text-2xl font-bold text-white mt-1">£{plan.monthlyPrice}</p>
-                        <p className="text-[10px] sm:text-xs text-blue-300/50">/month</p>
-                        {plan.yearlyPrice && (
-                          <p className="text-[10px] text-green-400/60">Save with annual: £{plan.yearlyPrice}/year</p>
-                        )}
-                        {plan.description && (
-                          <p className="text-[10px] sm:text-xs text-white/40 mt-1">{plan.description}</p>
-                        )}
-                      </div>
-                      <div className="flex flex-col items-end gap-1">
-                        <span className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[8px] sm:text-[10px] font-medium ${
-                          plan.isActive 
-                            ? "bg-green-500/20 text-green-400 border border-green-400/30"
-                            : "bg-red-500/20 text-red-400 border border-red-400/30"
-                        }`}>
-                          {plan.isActive ? 'Active' : 'Inactive'}
-                        </span>
-                        <span className="text-[8px] text-white/40">{plan.code}</span>
-                        {plan.subscriberCount !== undefined && (
-                          <span className="text-[8px] sm:text-[10px] text-white/40">
-                            {plan.subscriberCount} subscribers
-                          </span>
-                        )}
-                      </div>
-                    </div>
 
-                    <div className="mt-3 space-y-1">
-                      <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-white/60">
-                        <CheckCircleIcon className="h-3 w-3 text-green-400 flex-shrink-0" />
-                        {plan.maxServices} services
+                        <p className="mt-1 text-[12px] font-medium text-slate-400">
+                          {plan.code}
+                        </p>
                       </div>
-                      <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-white/60">
-                        <CheckCircleIcon className="h-3 w-3 text-green-400 flex-shrink-0" />
-                        {plan.maxBookingsPerMonth} bookings/month
-                      </div>
-                      {plan.onlineBooking && (
-                        <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-white/60">
-                          <CheckCircleIcon className="h-3 w-3 text-green-400 flex-shrink-0" />
-                          Online booking
-                        </div>
-                      )}
-                      {plan.analytics && (
-                        <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-white/60">
-                          <CheckCircleIcon className="h-3 w-3 text-green-400 flex-shrink-0" />
-                          Analytics
-                        </div>
-                      )}
-                      {plan.prioritySupport && (
-                        <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-white/60">
-                          <CheckCircleIcon className="h-3 w-3 text-green-400 flex-shrink-0" />
-                          Priority support
-                        </div>
-                      )}
-                      {plan.customBranding && (
-                        <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-white/60">
-                          <CheckCircleIcon className="h-3 w-3 text-green-400 flex-shrink-0" />
-                          Custom branding
-                        </div>
-                      )}
-                    </div>
 
-                    <div className="flex items-center justify-between pt-3 mt-3 border-t border-white/5">
-                      <button
-                        onClick={() => handleToggleStatus(plan)}
-                        className={`text-[10px] sm:text-xs font-medium transition-colors ${
-                          plan.isActive 
-                            ? 'text-red-400/60 hover:text-red-400' 
-                            : 'text-green-400/60 hover:text-green-400'
+                      <span
+                        className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                          plan.active
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : "border-red-200 bg-red-50 text-red-700"
                         }`}
                       >
-                        {plan.isActive ? 'Deactivate' : 'Activate'}
-                      </button>
-                      <div className="flex gap-1 sm:gap-1.5">
-                        <button
-                          onClick={() => openEditModal(plan)}
-                          className="p-1 rounded hover:bg-white/10 text-yellow-300/50 hover:text-yellow-300 transition-colors"
-                        >
-                          <PencilSquareIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                        </button>
-                        <button
-                          onClick={() => openDeleteModal(plan)}
-                          className="p-1 rounded hover:bg-white/10 text-red-400/50 hover:text-red-400 transition-colors"
-                        >
-                          <TrashIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                        </button>
+                        {plan.active ? "Active" : "Inactive"}
+                      </span>
+                    </div>
+
+                    {/* Price */}
+                    <div className="mt-5 rounded-lg bg-slate-50 p-4">
+                      <p className="text-3xl font-bold leading-none tracking-tight text-slate-900">
+                        £{plan.monthlyPrice}
+                        <span className="ml-1 text-[13px] font-medium text-slate-500">
+                          /month
+                        </span>
+                      </p>
+
+                      {plan.yearlyPrice ? (
+                        <p className="mt-2 text-[12px] font-medium text-blue-700">
+                          Or £{plan.yearlyPrice}/year
+                        </p>
+                      ) : null}
+                    </div>
+
+                    {plan.description && (
+                      <p className="mt-4 text-[13px] leading-relaxed text-slate-600">
+                        {plan.description}
+                      </p>
+                    )}
+
+                    {/* Limits & features */}
+                    <div className="mt-5">
+                      <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Plan features
+                      </p>
+
+                      <ul className="space-y-2.5 text-[13px] text-slate-600">
+                        <li className="flex items-center gap-2">
+                          <CheckCircleIcon className="h-4 w-4 shrink-0 text-blue-600" />
+                          Up to {plan.maxServices} services
+                        </li>
+
+                        <li className="flex items-center gap-2">
+                          <CheckCircleIcon className="h-4 w-4 shrink-0 text-blue-600" />
+                          Up to {plan.maxBookingsPerMonth} bookings/month
+                        </li>
+
+                        {FEATURES.filter(
+                          (f) => f.key !== "popular" && plan[f.key]
+                        ).map((f) => (
+                          <li
+                            key={f.key}
+                            className="flex items-center gap-2"
+                          >
+                            <CheckCircleIcon className="h-4 w-4 shrink-0 text-blue-600" />
+                            {f.label}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {plan.subscriberCount !== undefined && (
+                      <div className="mt-5 flex items-center gap-2 border-t border-slate-100 pt-4 text-[12px] font-medium text-slate-500">
+                        <UserGroupIcon className="h-4 w-4 text-slate-400" />
+                        {plan.subscriberCount} salon{" "}
+                        {plan.subscriberCount === 1
+                          ? "subscriber"
+                          : "subscribers"}
                       </div>
+                    )}
+                  </div>
+
+                  {/* Actions */}
+                  <div className="border-t border-slate-100 bg-slate-50/70 p-4">
+                    <div className="flex gap-2">
+                      {plan.active ? (
+                        <button
+                          onClick={() => handleToggleStatus(plan)}
+                          disabled={isToggling}
+                          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[12px] font-semibold text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {isToggling ? (
+                            <ArrowPathIcon className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <XCircleIcon className="h-4 w-4" />
+                          )}
+                          Deactivate
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleToggleStatus(plan)}
+                          disabled={isToggling}
+                          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {isToggling ? (
+                            <ArrowPathIcon className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <CheckCircleIcon className="h-4 w-4" />
+                          )}
+                          Activate
+                        </button>
+                      )}
+
+                      <button
+                        onClick={() => openEditModal(plan)}
+                        className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[12px] font-semibold text-slate-600 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                      >
+                        <PencilSquareIcon className="h-4 w-4" />
+                        Edit
+                      </button>
+
+                      <button
+                        onClick={() => openDeleteModal(plan)}
+                        className="flex items-center justify-center rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-red-600 transition-colors hover:border-red-200 hover:bg-red-100"
+                        title="Delete salon plan"
+                        aria-label={`Delete ${plan.name}`}
+                      >
+                        <TrashIcon className="h-4 w-4" />
+                      </button>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-
-            {filteredPlans.length === 0 && (
-              <div className="text-center py-8 sm:py-10 md:py-12">
-                <div className="text-4xl sm:text-5xl mb-3">💳</div>
-                <p className="text-sm sm:text-base text-white/60">No subscription plans found</p>
-                <p className="text-xs sm:text-sm text-blue-300/40 mt-1">Try adjusting your search</p>
-              </div>
-            )}
+                </div>
+              );
+            })}
           </div>
+
+          {/* Empty State */}
+          {filteredPlans.length === 0 && !fetchError && (
+            <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-16 text-center shadow-sm">
+              <div className="mb-4 rounded-2xl bg-blue-50 p-4">
+                <CreditCardIcon className="h-9 w-9 text-blue-600" />
+              </div>
+
+              <p className="text-[15px] font-bold text-slate-900">
+                {searchTerm || filterStatus !== "All"
+                  ? "No salon plans found"
+                  : "No salon plans yet"}
+              </p>
+
+              <p className="mt-1 max-w-sm text-[13px] text-slate-500">
+                {searchTerm || filterStatus !== "All"
+                  ? "Try adjusting your search or status filters."
+                  : "Add your first salon plan to get started."}
+              </p>
+
+              {!searchTerm && filterStatus === "All" && (
+                <button
+                  onClick={openAddModal}
+                  className="mt-5 flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-blue-700"
+                >
+                  <PlusIcon className="h-4 w-4" />
+                  Add Salon Plan
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Add Plan Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-gradient-to-br from-blue-950 to-indigo-950 rounded-2xl border border-white/10 p-6 max-w-md w-full max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold text-white">Add Subscription Plan</h2>
-              <button onClick={() => setShowAddModal(false)} className="text-white/60 hover:text-white transition-colors">
-                <XMarkIcon className="h-6 w-6" />
+      {/* Add / Edit Salon Plan Modal */}
+      {showFormModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <div className="mb-5 flex items-center justify-between">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
+                  Subscription management
+                </p>
+
+                <h3 className="mt-1 text-lg font-bold text-slate-900">
+                  {editingPlan ? "Edit Salon Plan" : "Add Salon Plan"}
+                </h3>
+              </div>
+
+              <button
+                onClick={closeFormModal}
+                className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Close modal"
+              >
+                <XMarkIcon className="h-5 w-5" />
               </button>
             </div>
-            <form onSubmit={handleAddPlan} className="space-y-4">
-              <div>
-                <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Plan Name *</label>
-                <input
-                  type="text"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-amber-400/50"
-                  placeholder="e.g., Pro"
-                  required
-                />
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Plan name *</label>
+
+                  <input
+                    type="text"
+                    value={formData.name}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        name: e.target.value,
+                      })
+                    }
+                    className={inputClass}
+                    placeholder="e.g. Professional"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Plan code *</label>
+
+                  <input
+                    type="text"
+                    value={formData.code}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        code: e.target.value.toUpperCase(),
+                      })
+                    }
+                    className={inputClass}
+                    placeholder="e.g. PROFESSIONAL"
+                    required
+                  />
+                </div>
               </div>
+
               <div>
-                <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Plan Code *</label>
-                <input
-                  type="text"
-                  value={formData.code}
-                  onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
-                  className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-amber-400/50"
-                  placeholder="e.g., PRO"
-                  required
-                />
-              </div>
-              <div>
-                <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Description</label>
+                <label className={labelClass}>Description</label>
+
                 <textarea
                   value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-amber-400/50"
-                  placeholder="Describe the plan..."
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      description: e.target.value,
+                    })
+                  }
+                  className={`${inputClass} resize-none`}
+                  placeholder="Who is this plan for?"
                   rows={2}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Monthly Price *</label>
+                  <label className={labelClass}>Monthly price (£) *</label>
+
                   <input
                     type="number"
                     step="0.01"
+                    min="0"
                     value={formData.monthlyPrice}
-                    onChange={(e) => setFormData({ ...formData, monthlyPrice: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-amber-400/50"
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        monthlyPrice: e.target.value,
+                      })
+                    }
+                    className={inputClass}
                     placeholder="29.99"
                     required
                   />
                 </div>
+
                 <div>
-                  <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Yearly Price</label>
+                  <label className={labelClass}>Yearly price (£)</label>
+
                   <input
                     type="number"
                     step="0.01"
+                    min="0"
                     value={formData.yearlyPrice}
-                    onChange={(e) => setFormData({ ...formData, yearlyPrice: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-amber-400/50"
-                    placeholder="299.99"
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        yearlyPrice: e.target.value,
+                      })
+                    }
+                    className={inputClass}
+                    placeholder="Defaults to 10× monthly"
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Max Services *</label>
+                  <label className={labelClass}>Max services *</label>
+
                   <input
                     type="number"
+                    min="0"
                     value={formData.maxServices}
-                    onChange={(e) => setFormData({ ...formData, maxServices: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-amber-400/50"
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        maxServices: e.target.value,
+                      })
+                    }
+                    className={inputClass}
                     placeholder="10"
                     required
                   />
                 </div>
+
                 <div>
-                  <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Max Bookings/Month *</label>
+                  <label className={labelClass}>
+                    Max bookings per month *
+                  </label>
+
                   <input
                     type="number"
+                    min="0"
                     value={formData.maxBookingsPerMonth}
-                    onChange={(e) => setFormData({ ...formData, maxBookingsPerMonth: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-amber-400/50"
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        maxBookingsPerMonth: e.target.value,
+                      })
+                    }
+                    className={inputClass}
                     placeholder="50"
                     required
                   />
                 </div>
               </div>
-              <div>
-                <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Features</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="flex items-center gap-2 text-sm text-white/60">
-                    <input
-                      type="checkbox"
-                      checked={formData.onlineBooking}
-                      onChange={(e) => setFormData({ ...formData, onlineBooking: e.target.checked })}
-                      className="w-4 h-4 accent-amber-500"
-                    />
-                    Online Booking
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-white/60">
-                    <input
-                      type="checkbox"
-                      checked={formData.analytics}
-                      onChange={(e) => setFormData({ ...formData, analytics: e.target.checked })}
-                      className="w-4 h-4 accent-amber-500"
-                    />
-                    Analytics
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-white/60">
-                    <input
-                      type="checkbox"
-                      checked={formData.prioritySupport}
-                      onChange={(e) => setFormData({ ...formData, prioritySupport: e.target.checked })}
-                      className="w-4 h-4 accent-amber-500"
-                    />
-                    Priority Support
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-white/60">
-                    <input
-                      type="checkbox"
-                      checked={formData.customBranding}
-                      onChange={(e) => setFormData({ ...formData, customBranding: e.target.checked })}
-                      className="w-4 h-4 accent-amber-500"
-                    />
-                    Custom Branding
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-white/60">
-                    <input
-                      type="checkbox"
-                      checked={formData.popular}
-                      onChange={(e) => setFormData({ ...formData, popular: e.target.checked })}
-                      className="w-4 h-4 accent-amber-500"
-                    />
-                    Popular (Featured)
-                  </label>
-                </div>
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="flex-1 px-4 py-2 bg-white/5 border border-white/10 rounded-lg text-sm font-medium text-white/60 hover:text-white transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 rounded-lg text-sm font-medium text-white shadow-lg hover:shadow-amber-500/30 transition-all hover:scale-[1.02]"
-                >
-                  Add Plan
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
-      {/* Edit Plan Modal */}
-      {showEditModal && editingPlan && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-gradient-to-br from-blue-950 to-indigo-950 rounded-2xl border border-white/10 p-6 max-w-md w-full max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold text-white">Edit Plan</h2>
-              <button onClick={() => { setShowEditModal(false); setEditingPlan(null); }} className="text-white/60 hover:text-white transition-colors">
-                <XMarkIcon className="h-6 w-6" />
-              </button>
-            </div>
-            <form onSubmit={handleEditPlan} className="space-y-4">
               <div>
-                <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Plan Name *</label>
-                <input
-                  type="text"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-yellow-400/50"
-                  required
-                />
-              </div>
-              <div>
-                <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Plan Code *</label>
-                <input
-                  type="text"
-                  value={formData.code}
-                  onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
-                  className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-yellow-400/50"
-                  required
-                />
-              </div>
-              <div>
-                <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Description</label>
-                <textarea
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-yellow-400/50"
-                  rows={2}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Monthly Price *</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={formData.monthlyPrice}
-                    onChange={(e) => setFormData({ ...formData, monthlyPrice: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-yellow-400/50"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Yearly Price</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={formData.yearlyPrice}
-                    onChange={(e) => setFormData({ ...formData, yearlyPrice: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-yellow-400/50"
-                  />
+                <label className={labelClass}>Features</label>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {FEATURES.map(({ key, label }) => (
+                    <label
+                      key={key}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-[13px] font-medium text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={formData[key]}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            [key]: e.target.checked,
+                          })
+                        }
+                        className="h-4 w-4 rounded border-slate-300 accent-blue-600"
+                      />
+
+                      {label}
+                    </label>
+                  ))}
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Max Services *</label>
-                  <input
-                    type="number"
-                    value={formData.maxServices}
-                    onChange={(e) => setFormData({ ...formData, maxServices: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-yellow-400/50"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Max Bookings/Month *</label>
-                  <input
-                    type="number"
-                    value={formData.maxBookingsPerMonth}
-                    onChange={(e) => setFormData({ ...formData, maxBookingsPerMonth: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-yellow-400/50"
-                    required
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Features</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="flex items-center gap-2 text-sm text-white/60">
-                    <input
-                      type="checkbox"
-                      checked={formData.onlineBooking}
-                      onChange={(e) => setFormData({ ...formData, onlineBooking: e.target.checked })}
-                      className="w-4 h-4 accent-yellow-500"
-                    />
-                    Online Booking
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-white/60">
-                    <input
-                      type="checkbox"
-                      checked={formData.analytics}
-                      onChange={(e) => setFormData({ ...formData, analytics: e.target.checked })}
-                      className="w-4 h-4 accent-yellow-500"
-                    />
-                    Analytics
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-white/60">
-                    <input
-                      type="checkbox"
-                      checked={formData.prioritySupport}
-                      onChange={(e) => setFormData({ ...formData, prioritySupport: e.target.checked })}
-                      className="w-4 h-4 accent-yellow-500"
-                    />
-                    Priority Support
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-white/60">
-                    <input
-                      type="checkbox"
-                      checked={formData.customBranding}
-                      onChange={(e) => setFormData({ ...formData, customBranding: e.target.checked })}
-                      className="w-4 h-4 accent-yellow-500"
-                    />
-                    Custom Branding
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-white/60">
-                    <input
-                      type="checkbox"
-                      checked={formData.popular}
-                      onChange={(e) => setFormData({ ...formData, popular: e.target.checked })}
-                      className="w-4 h-4 accent-yellow-500"
-                    />
-                    Popular (Featured)
-                  </label>
-                </div>
-              </div>
-              <div className="flex gap-3 pt-2">
+
+              <div className="flex gap-3 border-t border-slate-100 pt-4">
                 <button
                   type="button"
-                  onClick={() => { setShowEditModal(false); setEditingPlan(null); }}
-                  className="flex-1 px-4 py-2 bg-white/5 border border-white/10 rounded-lg text-sm font-medium text-white/60 hover:text-white transition-colors"
+                  onClick={closeFormModal}
+                  className="flex-1 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-50"
                 >
                   Cancel
                 </button>
+
                 <button
                   type="submit"
-                  className="flex-1 px-4 py-2 bg-gradient-to-r from-yellow-500 to-orange-500 rounded-lg text-sm font-medium text-white shadow-lg hover:shadow-yellow-500/30 transition-all hover:scale-[1.02]"
+                  disabled={isSubmitting}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Update Plan
+                  {isSubmitting ? (
+                    <>
+                      <ArrowPathIcon className="h-4 w-4 animate-spin" />
+                      Saving...
+                    </>
+                  ) : editingPlan ? (
+                    "Save changes"
+                  ) : (
+                    "Add Salon Plan"
+                  )}
                 </button>
               </div>
             </form>
@@ -1237,43 +1158,52 @@ export default function SubscriptionsPage() {
 
       {/* Delete Confirmation Modal */}
       {deleteModal.isOpen && (
-        <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-          <div className="bg-gradient-to-br from-blue-950 to-indigo-950 rounded-2xl border border-white/10 p-6 max-w-md w-full">
-            <div className="flex items-center justify-center mb-4">
-              <div className="h-16 w-16 rounded-full bg-red-500/20 flex items-center justify-center">
-                <ExclamationTriangleIcon className="h-8 w-8 text-red-400" />
-              </div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-red-50">
+              <TrashIcon className="h-5 w-5 text-red-600" />
             </div>
-            
-            <h2 className="text-xl font-bold text-white text-center mb-2">Delete Subscription Plan</h2>
-            <p className="text-white/60 text-center text-sm mb-6">
-              Are you sure you want to delete <span className="text-white font-medium">"{deleteModal.planName}"</span>? 
-              This action cannot be undone and all associated data will be permanently removed.
+
+            <h3 className="text-lg font-bold text-slate-900">
+              Delete Salon Plan
+            </h3>
+
+            <p className="mt-2 text-[13px] leading-relaxed text-slate-600">
+              Are you sure you want to delete{" "}
+              <span className="font-semibold text-slate-900">
+                “{deleteModal.planName}”
+              </span>
+              ? This will permanently delete the plan and any salon
+              subscriptions linked to it. This cannot be undone.
             </p>
 
-            <div className="bg-red-500/10 border border-red-400/30 rounded-xl p-3 mb-6">
-              <p className="text-red-300/70 text-xs text-center">
-                ⚠️ Warning: This will permanently delete the plan and any associated subscriptions.
-              </p>
-            </div>
-
-            <div className="flex gap-3">
+            <div className="mt-6 flex gap-3">
               <button
-                onClick={() => setDeleteModal({ isOpen: false, planId: null, planName: "" })}
-                className="flex-1 px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-medium text-white/60 hover:text-white hover:bg-white/10 transition-colors"
+                onClick={() => setDeleteModal(emptyDeleteModal)}
+                disabled={isDeleting}
+                className="flex-1 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50"
               >
                 Cancel
               </button>
+
               <button
                 onClick={handleDeletePlan}
-                className="flex-1 px-4 py-2.5 bg-gradient-to-r from-red-500 to-pink-500 rounded-xl text-sm font-medium text-white shadow-lg hover:shadow-red-500/30 transition-all hover:scale-[1.02]"
+                disabled={isDeleting}
+                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Delete Plan
+                {isDeleting ? (
+                  <>
+                    <ArrowPathIcon className="h-4 w-4 animate-spin" />
+                    Deleting...
+                  </>
+                ) : (
+                  "Delete Plan"
+                )}
               </button>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </DashboardLayout>
   );
 }

@@ -1,42 +1,30 @@
-// app/dashboard/salons/page.tsx
+
 "use client";
-import { useState, useEffect } from "react";
+
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+
 import {
-  ChevronLeftIcon,
   BuildingOfficeIcon,
   MapPinIcon,
   MagnifyingGlassIcon,
-  FunnelIcon,
-  PlusIcon,
   CheckCircleIcon,
   XCircleIcon,
   PencilSquareIcon,
-  TrashIcon,
   EyeIcon,
-  Bars3Icon,
-  XMarkIcon,
-  HomeIcon,
-  CalendarIcon,
-  UserGroupIcon,
-  TruckIcon,
-  Cog6ToothIcon,
-  StarIcon,
   PhoneIcon,
   EnvelopeIcon,
-  UserIcon,
   ClockIcon,
-  ArrowRightOnRectangleIcon,
-  ScissorsIcon,
-  UserPlusIcon,
-  TagIcon,
-  CreditCardIcon,
+  ArrowPathIcon,
+  ListBulletIcon,
+  Squares2X2Icon,
+  FunnelIcon,
+  UsersIcon,
+  XMarkIcon,
 } from "@heroicons/react/24/outline";
-import { StarIcon as StarIconSolid } from "@heroicons/react/24/solid";
-import ThreeScene from "../../components/ThreeScene";
 
-// Types
+import DashboardLayout from "../../components/DashboardLayout";
+
 interface Salon {
   id: number;
   name: string;
@@ -61,49 +49,150 @@ interface Salon {
   twitter: string;
 }
 
+type AlertType = "success" | "error" | "info";
+
+type AlertState = {
+  type: AlertType;
+  message: string;
+} | null;
+
+const statusFilters = [
+  "All",
+  "PENDING_APPROVAL",
+  "ACTIVE",
+  "REJECTED",
+];
+
+const statusStyles: Record<string, string> = {
+  ACTIVE: "bg-emerald-100 text-emerald-700 border-emerald-200",
+  PENDING_APPROVAL: "bg-amber-100 text-amber-700 border-amber-200",
+  REJECTED: "bg-rose-100 text-rose-700 border-rose-200",
+};
+
+function formatDate(dateString: string) {
+  if (!dateString) return "N/A";
+
+  const date = new Date(dateString);
+
+  if (Number.isNaN(date.getTime())) return dateString;
+
+  return date.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function getStatusDisplay(status: string) {
+  switch (status) {
+    case "ACTIVE":
+      return "Approved";
+    case "PENDING_APPROVAL":
+      return "Pending";
+    case "REJECTED":
+      return "Rejected";
+    default:
+      return status;
+  }
+}
+
+function getStatusIcon(status: string) {
+  switch (status) {
+    case "ACTIVE":
+      return CheckCircleIcon;
+    case "REJECTED":
+      return XCircleIcon;
+    default:
+      return ClockIcon;
+  }
+}
+
+function getInitials(name: string) {
+  if (!name) return "S";
+
+  return name
+    .split(" ")
+    .filter(Boolean)
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+}
+
+function StatCard({
+  title,
+  value,
+  description,
+  icon: Icon,
+  iconStyle,
+}: {
+  title: string;
+  value: number;
+  description: string;
+  icon: React.ElementType;
+  iconStyle: string;
+}) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-sm font-medium text-slate-500">
+            {title}
+          </p>
+
+          <h3 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
+            {value}
+          </h3>
+
+          <p className="mt-1 text-xs text-slate-500">
+            {description}
+          </p>
+        </div>
+
+        <div className={`rounded-lg p-3 ${iconStyle}`}>
+          <Icon className="h-5 w-5" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function SalonsPage() {
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+
   const [searchTerm, setSearchTerm] = useState("");
   const [filterStatus, setFilterStatus] = useState("All");
+
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [logoutLoading, setLogoutLoading] = useState(false);
+
   const [salons, setSalons] = useState<Salon[]>([]);
   const [loadingSalons, setLoadingSalons] = useState(true);
+
   const [processingId, setProcessingId] = useState<number | null>(null);
+
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [selectedSalonId, setSelectedSalonId] = useState<number | null>(null);
   const [rejectReason, setRejectReason] = useState("");
-  const [alert, setAlert] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
 
-  // Navigation items
-  const navItems = [
-    { name: "Dashboard", icon: HomeIcon, href: "/dashboard", current: false },
-    { name: "Bookings", icon: CalendarIcon, href: "/dashboard/bookings", current: false },
-    { name: "Salons", icon: BuildingOfficeIcon, href: "/dashboard/salons", current: true },
-    { name: "Suppliers", icon: TruckIcon, href: "/dashboard/suppliers", current: false },
-    { name: "Customers", icon: UserGroupIcon, href: "/dashboard/customers", current: false },
-    { name: "Users", icon: UserPlusIcon, href: "/dashboard/users", current: false },
-    { name: "Categories", icon: TagIcon, href: "/dashboard/categories", current: false },
-    { name: "Subscriptions", icon: CreditCardIcon, href: "/dashboard/subscriptions", current: false },
-    { name: "Admin", icon: Cog6ToothIcon, href: "/dashboard/admin", current: false },
-  ];
+  const [alert, setAlert] = useState<AlertState>(null);
 
-  // Status filter options
-  const statusFilters = ["All", "PENDING_APPROVAL", "APPROVED", "REJECTED"];
-
-  // Show alert
-  const showAlert = (type: 'success' | 'error' | 'info', message: string) => {
+  const showAlert = (type: AlertType, message: string) => {
     setAlert({ type, message });
-    setTimeout(() => setAlert(null), 5000);
+
+    window.setTimeout(() => {
+      setAlert((current) =>
+        current?.message === message ? null : current
+      );
+    }, 5000);
   };
 
-  // Fetch salons from API
+  // Fetch salons
   const fetchSalons = async () => {
     try {
       setLoadingSalons(true);
-      const token = localStorage.getItem('adminToken');
+
+      const token = localStorage.getItem("adminToken");
+
       if (!token) {
         router.push("/");
         return;
@@ -112,42 +201,40 @@ export default function SalonsPage() {
       const response = await fetch("/api/auth/salon", {
         method: "GET",
         headers: {
-          "Authorization": `Bearer ${token}`,
+          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
-        cache: 'no-store',
+        cache: "no-store",
       });
 
+      if (response.status === 401 || response.status === 403) {
+        localStorage.removeItem("adminToken");
+        localStorage.removeItem("adminData");
+        router.push("/");
+        return;
+      }
+
       if (!response.ok) {
-        const errorText = await response.text();
-        console.error("Error response:", errorText);
-        throw new Error('Failed to fetch salons');
+        throw new Error("Failed to fetch salons");
       }
 
       const data = await response.json();
-      console.log("Raw API response:", data);
-      
-      // Handle different response formats
-      let salonData = [];
+
+      let salonData: Salon[] = [];
+
       if (Array.isArray(data)) {
         salonData = data;
       } else if (data.data && Array.isArray(data.data)) {
         salonData = data.data;
       } else if (data.value && Array.isArray(data.value)) {
         salonData = data.value;
-      } else {
-        console.warn("Unexpected data format:", data);
-        salonData = [];
       }
-      
-      console.log("Processed salon data:", salonData);
-      console.log("Salon statuses:", salonData.map((s: Salon) => ({ id: s.id, name: s.name, status: s.status })));
-      
+
       setSalons(salonData);
-      setLoadingSalons(false);
     } catch (error) {
       console.error("Error fetching salons:", error);
-      showAlert('error', 'Failed to fetch salons');
+      showAlert("error", "Failed to fetch salons");
+    } finally {
       setLoadingSalons(false);
     }
   };
@@ -156,34 +243,32 @@ export default function SalonsPage() {
   const handleApprove = async (salonId: number) => {
     try {
       setProcessingId(salonId);
-      const token = localStorage.getItem('adminToken');
-      
-      console.log("Approving salon:", salonId);
-      
-      const response = await fetch(`/api/auth/salon/approve`, {
+
+      const token = localStorage.getItem("adminToken");
+
+      const response = await fetch("/api/auth/salon/approve", {
         method: "PUT",
         headers: {
-          "Authorization": `Bearer ${token}`,
+          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ salonId }),
       });
 
       const data = await response.json();
-      console.log("Approve response:", data);
 
       if (response.ok) {
-        showAlert('success', `Salon approved successfully!`);
-        // Wait a moment before refreshing to allow backend to update
-        setTimeout(() => {
-          fetchSalons();
-        }, 500);
+        showAlert("success", "Salon approved successfully.");
+        await fetchSalons();
       } else {
-        showAlert('error', data.message || 'Failed to approve salon');
+        showAlert(
+          "error",
+          data.message || "Failed to approve salon"
+        );
       }
     } catch (error) {
       console.error("Error approving salon:", error);
-      showAlert('error', 'Failed to approve salon');
+      showAlert("error", "Failed to approve salon");
     } finally {
       setProcessingId(null);
     }
@@ -191,665 +276,789 @@ export default function SalonsPage() {
 
   // Reject salon
   const handleReject = async () => {
-    if (!selectedSalonId || !rejectReason.trim()) {
-      showAlert('error', 'Please provide a reason for rejection');
+    if (selectedSalonId === null || !rejectReason.trim()) {
+      showAlert("error", "Please provide a reason for rejection.");
       return;
     }
 
     try {
       setProcessingId(selectedSalonId);
-      const token = localStorage.getItem('adminToken');
-      
-      const response = await fetch(`/api/auth/salon/reject`, {
+
+      const token = localStorage.getItem("adminToken");
+
+      const response = await fetch("/api/auth/salon/reject", {
         method: "PUT",
         headers: {
-          "Authorization": `Bearer ${token}`,
+          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           salonId: selectedSalonId,
-          rejectionReason: rejectReason 
+          rejectionReason: rejectReason.trim(),
         }),
       });
 
       const data = await response.json();
 
       if (response.ok) {
-        showAlert('success', `Salon rejected successfully`);
+        showAlert("success", "Salon rejected successfully.");
+
         setShowRejectModal(false);
         setRejectReason("");
         setSelectedSalonId(null);
-        setTimeout(() => {
-          fetchSalons();
-        }, 500);
+
+        await fetchSalons();
       } else {
-        showAlert('error', data.message || 'Failed to reject salon');
+        showAlert(
+          "error",
+          data.message || "Failed to reject salon"
+        );
       }
     } catch (error) {
       console.error("Error rejecting salon:", error);
-      showAlert('error', 'Failed to reject salon');
+      showAlert("error", "Failed to reject salon");
     } finally {
       setProcessingId(null);
     }
   };
 
-  // Filter salons based on search and status
-  const filteredSalons = salons.filter((salon) => {
-    const matchesSearch =
-      salon.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      salon.ownerFullName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      salon.city?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      salon.email?.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = filterStatus === "All" || salon.status === filterStatus;
-    return matchesSearch && matchesStatus;
-  });
-
-  // Stats - Recalculate whenever salons change
-  const stats = {
-    total: salons.length,
-    pending: salons.filter((s) => s.status === "PENDING_APPROVAL").length,
-    approved: salons.filter((s) => s.status === "ACTIVE").length,
-    rejected: salons.filter((s) => s.status === "REJECTED").length,
-  };
-
+  // Initial load
   useEffect(() => {
     const token = localStorage.getItem("adminToken");
+
     if (!token) {
       router.push("/");
       return;
     }
+
     fetchSalons();
-    setLoading(false);
   }, [router]);
 
-  // Debug effect to log when salons change
-  useEffect(() => {
-    console.log("Salons updated:", salons);
-    console.log("Stats:", stats);
-  }, [salons]);
+  // Filter salons
+  const filteredSalons = useMemo(() => {
+    const query = searchTerm.toLowerCase().trim();
+
+    return salons.filter((salon) => {
+      const matchesSearch =
+        salon.name?.toLowerCase().includes(query) ||
+        salon.ownerFullName?.toLowerCase().includes(query) ||
+        salon.city?.toLowerCase().includes(query) ||
+        salon.email?.toLowerCase().includes(query);
+
+      const matchesStatus =
+        filterStatus === "All" ||
+        salon.status === filterStatus;
+
+      return matchesSearch && matchesStatus;
+    });
+  }, [salons, searchTerm, filterStatus]);
+
+  // Statistics
+  const stats = useMemo(() => ({
+    total: salons.length,
+    pending: salons.filter(
+      (salon) => salon.status === "PENDING_APPROVAL"
+    ).length,
+    approved: salons.filter(
+      (salon) => salon.status === "ACTIVE"
+    ).length,
+    rejected: salons.filter(
+      (salon) => salon.status === "REJECTED"
+    ).length,
+  }), [salons]);
 
   const getStatusBadge = (status: string) => {
-    const styles: Record<string, string> = {
-      APPROVED: "bg-green-500/20 text-green-400 border border-green-400/30",
-      PENDING_APPROVAL: "bg-yellow-500/20 text-yellow-400 border border-yellow-400/30",
-      REJECTED: "bg-red-500/20 text-red-400 border border-red-400/30",
-    };
-    return styles[status] || styles.PENDING_APPROVAL;
-  };
-
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case "APPROVED":
-        return <CheckCircleIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />;
-      case "PENDING_APPROVAL":
-        return <ClockIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />;
-      case "REJECTED":
-        return <XCircleIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />;
-      default:
-        return <ClockIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />;
-    }
-  };
-
-  const getStatusDisplay = (status: string) => {
-    switch (status) {
-      case "ACTIVE":
-        return "Approved";
-      case "PENDING_APPROVAL":
-        return "Pending";
-      case "REJECTED":
-        return "Rejected";
-      default:
-        return status;
-    }
-  };
-
-  const handleLogout = async () => {
-    setLogoutLoading(true);
-
-    try {
-      const token = localStorage.getItem("adminToken");
-      
-      if (token) {
-        const response = await fetch("/api/auth/logout", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ token }),
-        });
-
-        if (!response.ok) {
-          console.error("Logout API error:", await response.text());
-        }
-      }
-    } catch (error) {
-      console.error("Logout error:", error);
-    }
-
-    localStorage.removeItem("adminToken");
-    localStorage.removeItem("adminData");
-    router.push("/");
-  };
-
-  const formatDate = (dateString: string) => {
-    if (!dateString) return "N/A";
-    try {
-      const date = new Date(dateString);
-      return date.toLocaleDateString('en-GB', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric'
-      });
-    } catch {
-      return dateString;
-    }
-  };
-
-  if (loading) {
     return (
-      <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-gradient-to-br from-blue-950 via-indigo-900 to-blue-950">
-        <ThreeScene />
-        <div className="relative z-10 flex flex-col items-center gap-4">
-          <div className="h-12 w-12 animate-spin rounded-full border-4 border-blue-500/30 border-t-blue-500"></div>
-          <p className="text-sm text-blue-300/60">Loading salons...</p>
-        </div>
-      </div>
+      statusStyles[status] ||
+      "bg-slate-100 text-slate-600 border-slate-200"
     );
-  }
+  };
+
+  const openRejectModal = (salonId: number) => {
+    setSelectedSalonId(salonId);
+    setRejectReason("");
+    setShowRejectModal(true);
+  };
+
+  const closeRejectModal = () => {
+    if (processingId !== null) return;
+
+    setShowRejectModal(false);
+    setSelectedSalonId(null);
+    setRejectReason("");
+  };
 
   return (
-    <div className="h-screen flex flex-col bg-gradient-to-br from-blue-950 via-indigo-900 to-blue-950 overflow-hidden">
-      <ThreeScene />
+    <DashboardLayout
+      title="Salons"
+      description="Manage and review salon registrations across the platform."
+      action={
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={fetchSalons}
+            disabled={loadingSalons}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
+          >
+            <ArrowPathIcon
+              className={`h-4 w-4 ${
+                loadingSalons ? "animate-spin" : ""
+              }`}
+            />
+            Refresh
+          </button>
 
-      <div className="relative z-10 flex flex-col h-full">
-        {/* Top Navigation */}
-        <div className="flex items-center justify-between px-3 sm:px-4 md:px-6 lg:px-8 py-2.5 sm:py-3 bg-white/5 backdrop-blur-md border-b border-white/10 flex-shrink-0">
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
             <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="lg:hidden text-white/60 hover:text-white transition-colors p-1"
+              type="button"
+              onClick={() => setViewMode("grid")}
+              className={`rounded-md p-2 transition ${
+                viewMode === "grid"
+                  ? "bg-indigo-50 text-indigo-600"
+                  : "text-slate-400 hover:bg-slate-50 hover:text-slate-700"
+              }`}
+              title="Grid view"
+              aria-label="Grid view"
             >
-              <Bars3Icon className="h-5 w-5 sm:h-6 sm:w-6" />
+              <Squares2X2Icon className="h-4 w-4" />
             </button>
-            <Link href="/dashboard" className="text-white/60 hover:text-white transition-colors">
-              <ChevronLeftIcon className="h-5 w-5 sm:h-6 sm:w-6" />
-            </Link>
-            <div className="flex items-center gap-2">
-              <ScissorsIcon className="h-6 w-6 sm:h-7 sm:w-8 text-cyan-400" />
-              <div>
-                <h1 className="text-sm sm:text-base md:text-lg font-bold text-white">KROWNBRAIDS</h1>
-                <p className="hidden xs:block text-[8px] sm:text-[9px] md:text-[10px] text-blue-300/50 tracking-widest uppercase">Salons</p>
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 sm:gap-3 md:gap-4">
+
             <button
-              onClick={() => setViewMode(viewMode === "grid" ? "list" : "grid")}
-              className="text-white/60 hover:text-white transition-colors px-2 py-1 rounded-lg hover:bg-white/10 text-xs sm:text-sm"
+              type="button"
+              onClick={() => setViewMode("list")}
+              className={`rounded-md p-2 transition ${
+                viewMode === "list"
+                  ? "bg-indigo-50 text-indigo-600"
+                  : "text-slate-400 hover:bg-slate-50 hover:text-slate-700"
+              }`}
+              title="List view"
+              aria-label="List view"
             >
-              {viewMode === "grid" ? "List View" : "Grid View"}
-            </button>
-            <button
-              onClick={fetchSalons}
-              className="bg-white/10 hover:bg-white/20 px-2 sm:px-3 md:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-xs sm:text-sm font-medium text-white/80 transition-all flex items-center gap-1.5 sm:gap-2"
-            >
-              <svg className="h-3.5 w-3.5 sm:h-4 sm:w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-              <span className="hidden xs:inline">Refresh</span>
-            </button>
-            <button
-              onClick={handleLogout}
-              disabled={logoutLoading}
-              className="text-xs sm:text-sm text-white/60 hover:text-white transition-colors px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg hover:bg-white/10 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {logoutLoading ? (
-                <svg className="animate-spin h-3.5 w-3.5 text-white/60" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-              ) : (
-                <>
-                  <ArrowRightOnRectangleIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  Logout
-                </>
-              )}
+              <ListBulletIcon className="h-4 w-4" />
             </button>
           </div>
         </div>
+      }
+    >
+      <div className="min-h-screen bg-slate-50">
+      <div className="space-y-6 p-4 sm:p-6 lg:p-8">
 
-        {/* Alert */}
+        {/* Alert notification */}
         {alert && (
-          <div className={`mx-3 sm:mx-4 md:mx-6 lg:mx-8 mt-2 p-3 rounded-xl flex items-center gap-3 ${
-            alert.type === 'success' 
-              ? 'bg-green-500/20 border border-green-400/30 text-green-400'
-              : alert.type === 'info'
-              ? 'bg-blue-500/20 border border-blue-400/30 text-blue-400'
-              : 'bg-red-500/20 border border-red-400/30 text-red-400'
-          }`}>
-            {alert.type === 'success' ? (
-              <CheckCircleIcon className="h-5 w-5" />
+          <div
+            role="alert"
+            className={`flex items-center gap-3 rounded-lg border p-4 ${
+              alert.type === "success"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : alert.type === "info"
+                ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                : "border-rose-200 bg-rose-50 text-rose-800"
+            }`}
+          >
+            {alert.type === "success" ? (
+              <CheckCircleIcon className="h-5 w-5 shrink-0" />
             ) : (
-              <XCircleIcon className="h-5 w-5" />
+              <XCircleIcon className="h-5 w-5 shrink-0" />
             )}
-            <span className="text-sm">{alert.message}</span>
-            <button 
+
+            <span className="text-sm font-medium">
+              {alert.message}
+            </span>
+
+            <button
+              type="button"
               onClick={() => setAlert(null)}
-              className="ml-auto text-white/50 hover:text-white"
+              className="ml-auto opacity-60 transition hover:opacity-100"
+              aria-label="Dismiss notification"
             >
-              <XMarkIcon className="h-4 w-4" />
+              <XMarkIcon className="h-5 w-5" />
             </button>
           </div>
         )}
 
-        <div className="flex flex-1 overflow-hidden">
-          {/* Left Sidebar */}
-          <div className="hidden lg:block w-56 xl:w-64 border-r border-white/10 bg-gradient-to-b from-blue-950/50 to-indigo-950/50 backdrop-blur-sm flex-shrink-0 overflow-y-auto p-3 xl:p-4 space-y-1">
-            {navItems.map((item) => {
-              const IconComponent = item.icon;
-              return (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  className={`flex items-center gap-3 px-3 xl:px-4 py-2.5 rounded-xl transition-all duration-200 text-sm ${
-                    item.current
-                      ? "bg-white/10 text-white border border-white/20"
-                      : "text-blue-300/60 hover:text-white hover:bg-white/5"
-                  }`}
-                >
-                  <IconComponent className="h-5 w-5 flex-shrink-0" />
-                  <span className="font-medium">{item.name}</span>
-                </Link>
-              );
-            })}
-          </div>
+        {/* Statistics */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            title="Total salons"
+            value={stats.total}
+            description="Registered on the platform"
+            icon={BuildingOfficeIcon}
+            iconStyle="bg-indigo-50 text-indigo-600"
+          />
 
-          {/* Mobile Sidebar */}
-          {sidebarOpen && (
-            <>
-              <div
-                className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-                onClick={() => setSidebarOpen(false)}
+          <StatCard
+            title="Approved salons"
+            value={stats.approved}
+            description="Active salon accounts"
+            icon={CheckCircleIcon}
+            iconStyle="bg-emerald-50 text-emerald-600"
+          />
+
+          <StatCard
+            title="Pending review"
+            value={stats.pending}
+            description="Awaiting approval"
+            icon={ClockIcon}
+            iconStyle="bg-amber-50 text-amber-600"
+          />
+
+          <StatCard
+            title="Rejected salons"
+            value={stats.rejected}
+            description="Registration not approved"
+            icon={XCircleIcon}
+            iconStyle="bg-rose-50 text-rose-600"
+          />
+        </div>
+
+        {/* Search and filters */}
+        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="relative w-full lg:max-w-sm">
+              <MagnifyingGlassIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+
+              <input
+                type="text"
+                placeholder="Search by salon, owner, city..."
+                value={searchTerm}
+                onChange={(event) =>
+                  setSearchTerm(event.target.value)
+                }
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
               />
-              <div className="fixed left-0 top-0 h-full w-[280px] bg-gradient-to-b from-blue-950 to-indigo-950 z-50 lg:hidden p-4 border-r border-white/10 overflow-y-auto">
-                <div className="flex items-center justify-between mb-6">
-                  <div className="flex items-center gap-2">
-                    <ScissorsIcon className="h-6 w-6 text-cyan-400" />
-                    <span className="text-sm font-bold text-white">KROWNBRAIDS</span>
-                  </div>
-                  <button
-                    onClick={() => setSidebarOpen(false)}
-                    className="text-white/60 hover:text-white transition-colors"
-                  >
-                    <XMarkIcon className="h-6 w-6" />
-                  </button>
-                </div>
-                <div className="space-y-1">
-                  {navItems.map((item) => {
-                    const IconComponent = item.icon;
-                    return (
-                      <Link
-                        key={item.name}
-                        href={item.href}
-                        onClick={() => setSidebarOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-200 ${
-                          item.current
-                            ? "bg-white/10 text-white border border-white/20"
-                            : "text-blue-300/60 hover:text-white hover:bg-white/5"
-                        }`}
-                      >
-                        <IconComponent className="h-5 w-5" />
-                        <span className="text-sm font-medium">{item.name}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-                <div className="absolute bottom-4 left-4 right-4">
-                  <button
-                    onClick={() => {
-                      setSidebarOpen(false);
-                      handleLogout();
-                    }}
-                    disabled={logoutLoading}
-                    className="w-full text-sm text-red-400/60 hover:text-red-400 transition-colors px-4 py-2.5 rounded-xl hover:bg-red-500/10 text-left flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {logoutLoading ? (
-                      <svg className="animate-spin h-4 w-4 text-red-400/60" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                      </svg>
-                    ) : (
-                      <>
-                        <ArrowRightOnRectangleIcon className="h-4 w-4" />
-                        Logout
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* Main Content */}
-          <div className="flex-1 overflow-y-auto px-3 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-5 md:py-6">
-            {/* Stats Row */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 md:gap-4 mb-4 sm:mb-5 md:mb-6">
-              <div className="bg-white/5 rounded-xl p-2.5 sm:p-3 border border-white/10">
-                <p className="text-[8px] sm:text-[10px] text-blue-300/50 uppercase tracking-wider">Total</p>
-                <p className="text-base sm:text-lg md:text-xl font-bold text-white">{stats.total}</p>
-              </div>
-              <div className="bg-white/5 rounded-xl p-2.5 sm:p-3 border border-white/10">
-                <p className="text-[8px] sm:text-[10px] text-green-400/50 uppercase tracking-wider">Approved</p>
-                <p className="text-base sm:text-lg md:text-xl font-bold text-green-400">{stats.approved}</p>
-              </div>
-              <div className="bg-white/5 rounded-xl p-2.5 sm:p-3 border border-white/10">
-                <p className="text-[8px] sm:text-[10px] text-yellow-400/50 uppercase tracking-wider">Pending</p>
-                <p className="text-base sm:text-lg md:text-xl font-bold text-yellow-400">{stats.pending}</p>
-              </div>
-              <div className="bg-white/5 rounded-xl p-2.5 sm:p-3 border border-white/10">
-                <p className="text-[8px] sm:text-[10px] text-red-400/50 uppercase tracking-wider">Rejected</p>
-                <p className="text-base sm:text-lg md:text-xl font-bold text-red-400">{stats.rejected}</p>
-              </div>
             </div>
 
-            {/* Search & Filter */}
-            <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 md:gap-4 mb-4 sm:mb-5 md:mb-6">
-              <div className="flex-1 relative">
-                <MagnifyingGlassIcon className="absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 text-blue-300/30" />
-                <input
-                  type="text"
-                  placeholder="Search by name, owner, city, or email..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-lg sm:rounded-xl px-7 sm:px-9 py-1.5 sm:py-2 md:py-2.5 text-xs sm:text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-blue-400/50"
-                />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="mr-1 flex items-center gap-2 text-sm text-slate-500">
+                <FunnelIcon className="h-4 w-4" />
+                Status:
               </div>
-              <div className="flex gap-2 overflow-x-auto pb-1 sm:pb-0">
-                {statusFilters.map((status) => (
+
+              {statusFilters.map((status) => {
+                const active = filterStatus === status;
+
+                return (
                   <button
                     key={status}
+                    type="button"
                     onClick={() => setFilterStatus(status)}
-                    className={`px-2.5 sm:px-3 md:px-4 py-1 sm:py-1.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs md:text-sm whitespace-nowrap transition-all duration-200 ${
-                      filterStatus === status
-                        ? "bg-white/10 text-white border border-white/20"
-                        : "text-blue-300/60 hover:text-white hover:bg-white/5"
+                    className={`rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                      active
+                        ? "border-indigo-600 bg-indigo-600 text-white"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                     }`}
                   >
-                    {status === "PENDING_APPROVAL" ? "Pending" :
-                     status === "ACTIVE" ? "Active" :
-                     status === "REJECTED" ? "Rejected" : "All"}
+                    {status === "PENDING_APPROVAL"
+                      ? "Pending"
+                      : status === "ACTIVE"
+                      ? "Approved"
+                      : status === "REJECTED"
+                      ? "Rejected"
+                      : "All"}
                   </button>
-                ))}
-              </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Results heading */}
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Salon directory
+            </h2>
+
+            <p className="mt-1 text-sm text-slate-500">
+              {filteredSalons.length} salon
+              {filteredSalons.length !== 1 ? "s" : ""} found
+            </p>
+          </div>
+        </div>
+
+        {/* Loading state */}
+        {loadingSalons ? (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white py-16 shadow-sm">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-indigo-600" />
+
+            <p className="mt-4 text-sm font-medium text-slate-700">
+              Loading salons...
+            </p>
+
+            <p className="mt-1 text-xs text-slate-400">
+              Retrieving salon registrations
+            </p>
+          </div>
+        ) : filteredSalons.length === 0 ? (
+          /* Empty state */
+          <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white py-16 text-center shadow-sm">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-100">
+              <BuildingOfficeIcon className="h-7 w-7 text-slate-400" />
             </div>
 
-            {/* Loading State */}
-            {loadingSalons && (
-              <div className="flex items-center justify-center py-12">
-                <div className="h-8 w-8 animate-spin rounded-full border-3 border-blue-500/30 border-t-blue-500"></div>
-                <p className="ml-3 text-sm text-blue-300/60">Loading salons...</p>
-              </div>
-            )}
+            <h3 className="mt-4 text-sm font-semibold text-slate-900">
+              No salons found
+            </h3>
 
-            {/* Grid View */}
-            {!loadingSalons && viewMode === "grid" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4 md:gap-5">
-                {filteredSalons.map((salon) => (
-                  <div
-                    key={salon.id}
-                    className="bg-white/5 backdrop-blur-sm rounded-xl sm:rounded-2xl border border-white/10 p-3 sm:p-4 hover:border-white/20 transition-all duration-300 hover:scale-[1.02]"
-                  >
-                    {/* Header */}
-                    <div className="flex items-start justify-between mb-2 sm:mb-3">
-                      <div className="flex items-center gap-2 sm:gap-3">
-                        <div className="h-10 w-10 sm:h-12 sm:w-12 md:h-14 md:w-14 rounded-xl bg-gradient-to-br from-purple-400 to-pink-400 flex items-center justify-center text-xl sm:text-2xl">
-                          <BuildingOfficeIcon className="h-5 w-5 sm:h-6 sm:w-6 text-white" />
-                        </div>
-                        <div className="min-w-0">
-                          <h3 className="text-xs sm:text-sm font-semibold text-white truncate">{salon.name}</h3>
-                          <p className="text-[10px] sm:text-xs text-blue-300/50 truncate">
-                            Owner: {salon.ownerFullName || "Unknown"}
-                          </p>
-                        </div>
-                      </div>
-                      <span className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[8px] sm:text-[10px] font-medium ${getStatusBadge(salon.status)}`}>
-                        {getStatusDisplay(salon.status)}
-                      </span>
-                    </div>
+            <p className="mt-1 max-w-sm text-sm text-slate-500">
+              There are no salons matching your current search or status filters.
+            </p>
 
-                    {/* Details */}
-                    <div className="space-y-1 sm:space-y-1.5 mb-2 sm:mb-3">
-                      <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs text-white/60">
-                        <MapPinIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5 flex-shrink-0" />
-                        <span className="truncate">{salon.city || "N/A"}, {salon.country || "UK"}</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs text-white/60">
-                        <PhoneIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5 flex-shrink-0" />
-                        <span className="truncate">{salon.phoneNumber || "N/A"}</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs text-white/60">
-                        <EnvelopeIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5 flex-shrink-0" />
-                        <span className="truncate">{salon.email || "N/A"}</span>
-                      </div>
-                    </div>
-
-                    {/* Stats */}
-                    <div className="flex items-center justify-between pt-2 sm:pt-3 border-t border-white/5">
-                      <div className="text-left">
-                        <p className="text-[10px] sm:text-xs text-white/60">
-                          Joined: <span className="text-white">{formatDate(salon.createdAt)}</span>
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-[10px] sm:text-xs text-white/60">
-                          Owner ID: <span className="text-white font-medium">{salon.ownerId}</span>
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Actions */}
-<div className="flex gap-1.5 sm:gap-2 mt-2 sm:mt-3 pt-2 sm:pt-3 border-t border-white/5">
-  {salon.status === "PENDING_APPROVAL" && (
-    <>
-      <button
-        onClick={() => handleApprove(salon.id)}
-        disabled={processingId === salon.id}
-        className="flex-1 px-2 sm:px-3 py-1 sm:py-1.5 text-[10px] sm:text-xs font-medium bg-green-500/20 text-green-400 hover:bg-green-500/30 rounded-lg transition-colors flex items-center justify-center gap-1 disabled:opacity-50"
-      >
-        {processingId === salon.id ? (
-          <svg className="animate-spin h-3.5 w-3.5" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-          </svg>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchTerm("");
+                setFilterStatus("All");
+              }}
+              className="mt-4 text-sm font-medium text-indigo-600 hover:text-indigo-700"
+            >
+              Clear filters
+            </button>
+          </div>
         ) : (
           <>
-            <CheckCircleIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-            <span>Approve</span>
-          </>
-        )}
-      </button>
-      <button
-        onClick={() => {
-          setSelectedSalonId(salon.id);
-          setShowRejectModal(true);
-        }}
-        disabled={processingId === salon.id}
-        className="flex-1 px-2 sm:px-3 py-1 sm:py-1.5 text-[10px] sm:text-xs font-medium bg-red-500/20 text-red-400 hover:bg-red-500/30 rounded-lg transition-colors flex items-center justify-center gap-1 disabled:opacity-50"
-      >
-        <XCircleIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-        <span>Reject</span>
-      </button>
-    </>
-  )}
-  {salon.status !== "PENDING_APPROVAL" && (
-    <>
-      <button 
-        onClick={() => router.push(`/dashboard/salons/${salon.id}`)}
-        className="flex-1 px-2 sm:px-3 py-1 sm:py-1.5 text-[10px] sm:text-xs font-medium text-white/60 hover:text-white hover:bg-white/5 rounded-lg transition-colors flex items-center justify-center gap-1"
-      >
-        <EyeIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-        <span className="hidden xs:inline">View</span>
-      </button>
-      <button 
-        onClick={() => router.push(`/dashboard/salons/${salon.id}/edit`)}
-        className="flex-1 px-2 sm:px-3 py-1 sm:py-1.5 text-[10px] sm:text-xs font-medium text-white/60 hover:text-white hover:bg-white/5 rounded-lg transition-colors flex items-center justify-center gap-1"
-      >
-        <PencilSquareIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-        <span className="hidden xs:inline">Edit</span>
-      </button>
-    </>
-  )}
-</div>
-                  </div>
-                ))}
+            {/* Grid view */}
+            {viewMode === "grid" && (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {filteredSalons.map((salon) => {
+                  const StatusIcon = getStatusIcon(salon.status);
+
+                  return (
+                    <div
+                      key={salon.id}
+                      className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-slate-300 hover:shadow-md"
+                    >
+                      <div>
+                        {/* Salon heading */}
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                              <BuildingOfficeIcon className="h-5 w-5" />
+                            </div>
+
+                            <div className="min-w-0">
+                              <h3 className="truncate text-sm font-semibold text-slate-900">
+                                {salon.name}
+                              </h3>
+
+                              <p className="mt-0.5 truncate text-xs text-slate-500">
+                                {salon.ownerFullName || "Unknown Owner"}
+                              </p>
+                            </div>
+                          </div>
+
+                          <span
+                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusBadge(
+                              salon.status
+                            )}`}
+                          >
+                            <StatusIcon className="h-3.5 w-3.5" />
+                            {getStatusDisplay(salon.status)}
+                          </span>
+                        </div>
+
+                        {/* Salon details */}
+                        <div className="mt-5 space-y-3">
+                          <div className="flex items-center gap-2.5 text-sm text-slate-600">
+                            <MapPinIcon className="h-4 w-4 shrink-0 text-slate-400" />
+
+                            <span className="truncate">
+                              {salon.city || "N/A"}
+                              {salon.country
+                                ? `, ${salon.country}`
+                                : ""}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2.5 text-sm text-slate-600">
+                            <PhoneIcon className="h-4 w-4 shrink-0 text-slate-400" />
+
+                            <span className="truncate">
+                              {salon.phoneNumber || "N/A"}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2.5 text-sm text-slate-600">
+                            <EnvelopeIcon className="h-4 w-4 shrink-0 text-slate-400" />
+
+                            <span className="truncate">
+                              {salon.email || "N/A"}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Card footer */}
+                      <div className="mt-5 border-t border-slate-100 pt-4">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs text-slate-400">
+                            Registered
+                          </span>
+
+                          <span className="text-xs font-medium text-slate-600">
+                            {formatDate(salon.createdAt)}
+                          </span>
+                        </div>
+
+                        {/* Actions */}
+                        <div className="mt-4 flex gap-2">
+                          {salon.status === "PENDING_APPROVAL" ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleApprove(salon.id)
+                                }
+                                disabled={processingId === salon.id}
+                                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
+                              >
+                                {processingId === salon.id ? (
+                                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
+                                ) : (
+                                  <CheckCircleIcon className="h-4 w-4" />
+                                )}
+                                Approve
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openRejectModal(salon.id)
+                                }
+                                disabled={processingId === salon.id}
+                                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+                              >
+                                <XCircleIcon className="h-4 w-4" />
+                                Reject
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  router.push(
+                                    `/dashboard/salons/${salon.id}`
+                                  )
+                                }
+                                className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-medium text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600"
+                              >
+                                <EyeIcon className="h-4 w-4" />
+                                View
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  router.push(
+                                    `/dashboard/salons/${salon.id}/edit`
+                                  )
+                                }
+                                className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-medium text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600"
+                              >
+                                <PencilSquareIcon className="h-4 w-4" />
+                                Edit
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
-            {/* List View */}
-            {!loadingSalons && viewMode === "list" && (
-              <div className="bg-white/5 backdrop-blur-sm rounded-xl sm:rounded-2xl border border-white/10 p-3 sm:p-4">
-                <div className="overflow-x-auto -mx-3 sm:mx-0">
-                  <table className="w-full min-w-[700px] sm:min-w-full">
+            {/* List view */}
+            {viewMode === "list" && (
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[850px] text-left">
                     <thead>
-                      <tr className="text-left text-[10px] sm:text-xs text-blue-300/50 uppercase tracking-wider border-b border-white/5">
-                        <th className="pb-1.5 sm:pb-2 pr-2 sm:pr-3 font-medium">Salon</th>
-                        <th className="pb-1.5 sm:pb-2 pr-2 sm:pr-3 font-medium hidden sm:table-cell">Owner</th>
-                        <th className="pb-1.5 sm:pb-2 pr-2 sm:pr-3 font-medium hidden md:table-cell">Location</th>
-                        <th className="pb-1.5 sm:pb-2 pr-2 sm:pr-3 font-medium">Status</th>
-                        <th className="pb-1.5 sm:pb-2 font-medium text-right">Actions</th>
+                      <tr className="border-b border-slate-200 bg-slate-50">
+                        <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          Salon
+                        </th>
+
+                        <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          Owner
+                        </th>
+
+                        <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          Contact
+                        </th>
+
+                        <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          Location
+                        </th>
+
+                        <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          Status
+                        </th>
+
+                        <th className="px-5 py-4 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          Actions
+                        </th>
                       </tr>
                     </thead>
-                    <tbody>
-                      {filteredSalons.map((salon) => (
-                        <tr key={salon.id} className="border-b border-white/5 last:border-0 hover:bg-white/5 transition-colors">
-                          <td className="py-1.5 sm:py-2 md:py-2.5 pr-2 sm:pr-3">
-                            <div className="flex items-center gap-1.5 sm:gap-2">
-                              <div className="h-6 w-6 sm:h-7 sm:w-7 md:h-8 md:w-8 rounded-lg bg-gradient-to-br from-purple-400 to-pink-400 flex items-center justify-center text-xs sm:text-sm">
-                                <BuildingOfficeIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-white" />
+
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredSalons.map((salon) => {
+                        const StatusIcon = getStatusIcon(salon.status);
+
+                        return (
+                          <tr
+                            key={salon.id}
+                            className="transition hover:bg-slate-50"
+                          >
+                            <td className="px-5 py-4">
+                              <div className="flex items-center gap-3">
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                                  <BuildingOfficeIcon className="h-4 w-4" />
+                                </div>
+
+                                <div>
+                                  <p className="text-sm font-semibold text-slate-900">
+                                    {salon.name}
+                                  </p>
+
+                                  <p className="mt-0.5 text-xs text-slate-400">
+                                    ID: {salon.id}
+                                  </p>
+                                </div>
                               </div>
-                              <div className="min-w-0">
-                                <p className="text-[10px] sm:text-xs md:text-sm text-white truncate">{salon.name}</p>
-                                <p className="text-[8px] sm:text-[10px] text-blue-300/50 truncate sm:hidden">{salon.ownerFullName || "Unknown"}</p>
+                            </td>
+
+                            <td className="px-5 py-4">
+                              <div className="flex items-center gap-2">
+                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">
+                                  {getInitials(
+                                    salon.ownerFullName || "Owner"
+                                  )}
+                                </div>
+
+                                <span className="text-sm text-slate-700">
+                                  {salon.ownerFullName || "Unknown"}
+                                </span>
                               </div>
-                            </div>
-                          </td>
-                          <td className="py-1.5 sm:py-2 md:py-2.5 pr-2 sm:pr-3 text-[10px] sm:text-xs md:text-sm text-white/60 hidden sm:table-cell">
-                            {salon.ownerFullName || "Unknown"}
-                          </td>
-                          <td className="py-1.5 sm:py-2 md:py-2.5 pr-2 sm:pr-3 text-[10px] sm:text-xs md:text-sm text-white/60 hidden md:table-cell">
-                            {salon.city || "N/A"}, {salon.country || "UK"}
-                          </td>
-                          <td className="py-1.5 sm:py-2 md:py-2.5 pr-2 sm:pr-3">
-                            <span className={`inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-full text-[8px] sm:text-[10px] md:text-xs font-medium ${getStatusBadge(salon.status)}`}>
-                              {getStatusIcon(salon.status)}
-                              {getStatusDisplay(salon.status)}
-                            </span>
-                          </td>
-                          <td className="py-1.5 sm:py-2 md:py-2.5">
-  <div className="flex items-center justify-end gap-1 sm:gap-1.5">
-    {salon.status === "PENDING_APPROVAL" && (
-      <>
-        <button
-          onClick={() => handleApprove(salon.id)}
-          disabled={processingId === salon.id}
-          className="p-1 rounded hover:bg-green-500/20 text-green-400/70 hover:text-green-400 transition-colors disabled:opacity-50"
-          title="Approve"
-        >
-          {processingId === salon.id ? (
-            <svg className="animate-spin h-3.5 w-3.5" fill="none" viewBox="0 0 24 24">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-            </svg>
-          ) : (
-            <CheckCircleIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-          )}
-        </button>
-        <button
-          onClick={() => {
-            setSelectedSalonId(salon.id);
-            setShowRejectModal(true);
-          }}
-          disabled={processingId === salon.id}
-          className="p-1 rounded hover:bg-red-500/20 text-red-400/70 hover:text-red-400 transition-colors disabled:opacity-50"
-          title="Reject"
-        >
-          <XCircleIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-        </button>
-      </>
-    )}
-    <button 
-      onClick={() => router.push(`/dashboard/salons/${salon.id}`)}
-      className="p-1 rounded hover:bg-white/10 text-blue-300/50 hover:text-blue-300 transition-colors"
-      title="View"
-    >
-      <EyeIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-    </button>
-    <button 
-      onClick={() => router.push(`/dashboard/salons/${salon.id}/edit`)}
-      className="p-1 rounded hover:bg-white/10 text-yellow-300/50 hover:text-yellow-300 transition-colors"
-      title="Edit"
-    >
-      <PencilSquareIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-    </button>
-  </div>
-</td>
-                        </tr>
-                      ))}
+                            </td>
+
+                            <td className="px-5 py-4">
+                              <p className="text-sm text-slate-700">
+                                {salon.email || "N/A"}
+                              </p>
+
+                              <p className="mt-1 text-xs text-slate-400">
+                                {salon.phoneNumber || "N/A"}
+                              </p>
+                            </td>
+
+                            <td className="px-5 py-4">
+                              <p className="text-sm text-slate-700">
+                                {salon.city || "N/A"}
+                              </p>
+
+                              <p className="mt-1 text-xs text-slate-400">
+                                {salon.country || ""}
+                              </p>
+                            </td>
+
+                            <td className="px-5 py-4">
+                              <span
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusBadge(
+                                  salon.status
+                                )}`}
+                              >
+                                <StatusIcon className="h-3.5 w-3.5" />
+                                {getStatusDisplay(salon.status)}
+                              </span>
+                            </td>
+
+                            <td className="px-5 py-4">
+                              <div className="flex items-center justify-end gap-1">
+                                {salon.status === "PENDING_APPROVAL" && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleApprove(salon.id)
+                                      }
+                                      disabled={processingId === salon.id}
+                                      title="Approve salon"
+                                      className="rounded-lg p-2 text-emerald-600 transition hover:bg-emerald-50 disabled:opacity-50"
+                                    >
+                                      <CheckCircleIcon className="h-4 w-4" />
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        openRejectModal(salon.id)
+                                      }
+                                      title="Reject salon"
+                                      className="rounded-lg p-2 text-rose-600 transition hover:bg-rose-50"
+                                    >
+                                      <XCircleIcon className="h-4 w-4" />
+                                    </button>
+                                  </>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    router.push(
+                                      `/dashboard/salons/${salon.id}`
+                                    )
+                                  }
+                                  title="View salon"
+                                  className="rounded-lg p-2 text-slate-500 transition hover:bg-indigo-50 hover:text-indigo-600"
+                                >
+                                  <EyeIcon className="h-4 w-4" />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    router.push(
+                                      `/dashboard/salons/${salon.id}/edit`
+                                    )
+                                  }
+                                  title="Edit salon"
+                                  className="rounded-lg p-2 text-slate-500 transition hover:bg-indigo-50 hover:text-indigo-600"
+                                >
+                                  <PencilSquareIcon className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
+
+                <div className="border-t border-slate-200 px-5 py-4">
+                  <p className="text-xs text-slate-500">
+                    Showing{" "}
+                    <span className="font-semibold text-slate-700">
+                      {filteredSalons.length}
+                    </span>{" "}
+                    of{" "}
+                    <span className="font-semibold text-slate-700">
+                      {salons.length}
+                    </span>{" "}
+                    salons
+                  </p>
+                </div>
               </div>
             )}
+          </>
+        )}
 
-            {!loadingSalons && filteredSalons.length === 0 && (
-              <div className="text-center py-8 sm:py-10 md:py-12">
-                <div className="text-4xl sm:text-5xl mb-3">🏪</div>
-                <p className="text-sm sm:text-base text-white/60">No salons found</p>
-                <p className="text-xs sm:text-sm text-blue-300/40 mt-1">Try adjusting your search or filters</p>
+        {/* Rejection modal */}
+        {showRejectModal && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+            onClick={closeRejectModal}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="reject-modal-title"
+              className="w-full max-w-md overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+              onClick={(event) => event.stopPropagation()}
+            >
+              {/* Modal heading */}
+              <div className="flex items-start justify-between border-b border-slate-200 p-5">
+                <div>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
+                    <XCircleIcon className="h-5 w-5" />
+                  </div>
+
+                  <h3
+                    id="reject-modal-title"
+                    className="mt-3 text-lg font-semibold text-slate-900"
+                  >
+                    Reject salon
+                  </h3>
+
+                  <p className="mt-1 text-sm text-slate-500">
+                    Provide a reason for rejecting this registration.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={closeRejectModal}
+                  disabled={processingId !== null}
+                  className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+                  aria-label="Close modal"
+                >
+                  <XMarkIcon className="h-5 w-5" />
+                </button>
               </div>
-            )}
-          </div>
-        </div>
-      </div>
 
-      {/* Reject Modal */}
-      {showRejectModal && (
-        <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-          <div className="bg-gradient-to-br from-blue-950 to-indigo-950 rounded-2xl border border-white/10 p-6 max-w-md w-full">
-            <h3 className="text-lg font-bold text-white mb-2">Reject Salon</h3>
-            <p className="text-sm text-blue-300/60 mb-4">Please provide a reason for rejecting this salon.</p>
-            <textarea
-              className="w-full bg-white/10 border border-white/10 rounded-xl p-3 text-white placeholder-blue-300/30 focus:outline-none focus:border-blue-400/50 resize-none h-24"
-              placeholder="Enter rejection reason..."
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-            />
-            <div className="flex gap-3 mt-4">
-              <button
-                onClick={() => {
-                  setShowRejectModal(false);
-                  setRejectReason("");
-                  setSelectedSalonId(null);
-                }}
-                className="flex-1 px-4 py-2 rounded-xl bg-white/10 text-white/60 hover:bg-white/20 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleReject}
-                disabled={!rejectReason.trim() || processingId !== null}
-                className="flex-1 px-4 py-2 rounded-xl bg-red-500/20 text-red-400 hover:bg-red-500/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {processingId === selectedSalonId ? (
-                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-red-400 border-t-transparent" />
-                ) : (
-                  'Reject Salon'
-                )}
-              </button>
+              {/* Modal body */}
+              <div className="p-5">
+                <label
+                  htmlFor="rejectionReason"
+                  className="mb-2 block text-sm font-medium text-slate-700"
+                >
+                  Rejection reason
+                </label>
+
+                <textarea
+                  id="rejectionReason"
+                  className="w-full resize-none rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+                  placeholder="Explain why this salon registration is being rejected..."
+                  rows={4}
+                  value={rejectReason}
+                  onChange={(event) =>
+                    setRejectReason(event.target.value)
+                  }
+                />
+
+                <p className="mt-2 text-xs text-slate-400">
+                  This reason will be sent to the salon owner.
+                </p>
+              </div>
+
+              {/* Modal actions */}
+              <div className="flex justify-end gap-3 border-t border-slate-200 bg-slate-50 p-4">
+                <button
+                  type="button"
+                  onClick={closeRejectModal}
+                  disabled={processingId !== null}
+                  className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleReject}
+                  disabled={
+                    !rejectReason.trim() ||
+                    processingId !== null
+                  }
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {processingId !== null ? (
+                    <>
+                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                      Processing...
+                    </>
+                  ) : (
+                    "Confirm rejection"
+                  )}
+                </button>
+              </div>
             </div>
           </div>
+        )}
         </div>
-      )}
-    </div>
+</div>
+    </DashboardLayout>
+    
   );
 }

@@ -1,33 +1,23 @@
-// app/dashboard/supplier-subscriptions/page.tsx
+
 "use client";
+
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import {
-  ChevronLeftIcon,
-  BuildingOfficeIcon,
   MagnifyingGlassIcon,
   PlusIcon,
   CheckCircleIcon,
   XCircleIcon,
   PencilSquareIcon,
   TrashIcon,
-  Bars3Icon,
   XMarkIcon,
-  HomeIcon,
-  CalendarIcon,
-  UserGroupIcon,
-  TruckIcon,
-  Cog6ToothIcon,
-  ArrowRightOnRectangleIcon,
-  ScissorsIcon,
-  CreditCardIcon,
-  UserPlusIcon,
-  TagIcon,
+  ArrowPathIcon,
   ExclamationTriangleIcon,
+  CubeIcon,
 } from "@heroicons/react/24/outline";
-import ThreeScene from "../../components/ThreeScene";
+import DashboardLayout from "../../components/DashboardLayout";
 
+// ─── Types ───
 interface SupplierPlan {
   id: number;
   name: string;
@@ -54,332 +44,242 @@ interface SupplierPlan {
   updatedAt?: string;
 }
 
-export default function SupplierSubscriptionsPage() {
+type FeatureKey =
+  | "bulkPricing"
+  | "apiAccess"
+  | "featuredListings"
+  | "customBranding"
+  | "whiteLabel"
+  | "analytics"
+  | "prioritySupport"
+  | "advancedReporting"
+  | "multiCurrency"
+  | "popular";
+
+const FEATURES: { key: FeatureKey; label: string }[] = [
+  { key: "bulkPricing", label: "Bulk pricing" },
+  { key: "apiAccess", label: "API access" },
+  { key: "featuredListings", label: "Featured listings" },
+  { key: "customBranding", label: "Custom branding" },
+  { key: "whiteLabel", label: "White label" },
+  { key: "analytics", label: "Analytics" },
+  { key: "prioritySupport", label: "Priority support" },
+  { key: "advancedReporting", label: "Advanced reporting" },
+  { key: "multiCurrency", label: "Multi-currency" },
+  { key: "popular", label: "Popular (featured)" },
+];
+
+const emptyForm = {
+  name: "",
+  code: "",
+  description: "",
+  monthlyPrice: "",
+  yearlyPrice: "",
+  maxProducts: "",
+  maxOrdersPerMonth: "",
+  maxTeamMembers: "",
+  maxWarehouses: "",
+  bulkPricing: false,
+  apiAccess: false,
+  featuredListings: false,
+  customBranding: false,
+  whiteLabel: false,
+  analytics: false,
+  prioritySupport: false,
+  advancedReporting: false,
+  multiCurrency: false,
+  popular: false,
+};
+
+const emptyDeleteModal = {
+  isOpen: false,
+  planId: null as number | null,
+  planName: "",
+};
+
+const inputClass =
+  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400";
+
+const labelClass =
+  "mb-1.5 block text-[12px] font-semibold text-slate-600";
+
+const limitText = (
+  value: number | null | undefined,
+  singular: string,
+  plural: string
+) =>
+  value === null || value === undefined
+    ? `Unlimited ${plural}`
+    : `Up to ${value} ${value === 1 ? singular : plural}`;
+
+export default function SupplierPlansPage() {
   const router = useRouter();
+
+  // ─── State ───
   const [loading, setLoading] = useState(true);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [editingPlan, setEditingPlan] = useState<SupplierPlan | null>(null);
-  const [logoutLoading, setLogoutLoading] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [plans, setPlans] = useState<SupplierPlan[]>([]);
-  const [loadingPlans, setLoadingPlans] = useState(true);
-  const [alert, setAlert] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [deleteModal, setDeleteModal] = useState<{ isOpen: boolean; planId: number | null; planName: string }>({
-    isOpen: false,
-    planId: null,
-    planName: "",
-  });
+  const [searchTerm, setSearchTerm] = useState("");
+  const [filterStatus, setFilterStatus] = useState("All");
+  const [showFormModal, setShowFormModal] = useState(false);
+  const [editingPlan, setEditingPlan] = useState<SupplierPlan | null>(null);
+  const [formData, setFormData] = useState(emptyForm);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
+  const [deleteModal, setDeleteModal] = useState(emptyDeleteModal);
+  const [alert, setAlert] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
 
-  // Form state
-  const [formData, setFormData] = useState({
-    name: "",
-    code: "",
-    description: "",
-    monthlyPrice: "",
-    yearlyPrice: "",
-    maxProducts: "",
-    maxOrdersPerMonth: "",
-    maxTeamMembers: "",
-    maxWarehouses: "",
-    bulkPricing: false,
-    apiAccess: false,
-    featuredListings: false,
-    customBranding: false,
-    whiteLabel: false,
-    analytics: false,
-    prioritySupport: false,
-    advancedReporting: false,
-    multiCurrency: false,
-    popular: false,
-  });
+  const statusFilters = ["All", "Active", "Inactive"];
 
-  // Navigation items
-  const navItems = [
-    { name: "Dashboard", icon: HomeIcon, href: "/dashboard", current: false },
-    { name: "Bookings", icon: CalendarIcon, href: "/dashboard/bookings", current: false },
-    { name: "Salons", icon: BuildingOfficeIcon, href: "/dashboard/salons", current: false },
-    { name: "Suppliers", icon: TruckIcon, href: "/dashboard/suppliers", current: false },
-    { name: "Customers", icon: UserGroupIcon, href: "/dashboard/customers", current: false },
-    { name: "Users", icon: UserPlusIcon, href: "/dashboard/users", current: false },
-    { name: "Categories", icon: TagIcon, href: "/dashboard/categories", current: false },
-    { name: "Salon Plans", icon: CreditCardIcon, href: "/dashboard/subscriptions", current: false },
-    { name: "Supplier Plans", icon: TruckIcon, href: "/dashboard/supplier-subscriptions", current: true },
-    { name: "Admin", icon: Cog6ToothIcon, href: "/dashboard/admin", current: false },
-  ];
-
-  const showAlert = (type: 'success' | 'error', message: string) => {
+  // ─── Alert ───
+  const showAlert = (type: "success" | "error", message: string) => {
     setAlert({ type, message });
     setTimeout(() => setAlert(null), 5000);
   };
 
-  // ═══════════════════════════════════════════
-  // FETCH PLANS
-  // ═══════════════════════════════════════════
+  // ─── Helpers ───
+  const toIntOrNull = (value: string) =>
+    value ? parseInt(value) : null;
+
+  const buildPayload = () => ({
+    name: formData.name,
+    description: formData.description,
+    monthlyPrice: parseFloat(formData.monthlyPrice),
+    yearlyPrice:
+      parseFloat(formData.yearlyPrice) ||
+      parseFloat(formData.monthlyPrice) * 10,
+    maxProducts: toIntOrNull(formData.maxProducts),
+    maxOrdersPerMonth: toIntOrNull(formData.maxOrdersPerMonth),
+    maxTeamMembers: toIntOrNull(formData.maxTeamMembers),
+    maxWarehouses: toIntOrNull(formData.maxWarehouses),
+    bulkPricing: formData.bulkPricing,
+    apiAccess: formData.apiAccess,
+    featuredListings: formData.featuredListings,
+    customBranding: formData.customBranding,
+    whiteLabel: formData.whiteLabel,
+    analytics: formData.analytics,
+    prioritySupport: formData.prioritySupport,
+    advancedReporting: formData.advancedReporting,
+    multiCurrency: formData.multiCurrency,
+    popular: formData.popular,
+  });
+
+  // Returns parsed JSON, or null after alerting when the server didn't send JSON.
+  const readJson = async (response: Response) => {
+    const contentType = response.headers.get("content-type");
+
+    if (!contentType || !contentType.includes("application/json")) {
+      const text = await response.text();
+      console.error("Non-JSON response:", text.substring(0, 200));
+
+      if (text.includes("<!DOCTYPE") || text.includes("<html")) {
+        showAlert(
+          "error",
+          "API endpoint not found. Please check that the server is running."
+        );
+      } else {
+        showAlert("error", "Server error. Please try again.");
+      }
+
+      return null;
+    }
+
+    return response.json();
+  };
+
+  // ─── Fetch plans ───
   const fetchPlans = async () => {
     try {
-      setLoadingPlans(true);
-      const token = localStorage.getItem('adminToken');
+      setLoading(true);
+      setFetchError(null);
+
+      const token = localStorage.getItem("adminToken");
+
       if (!token) {
-        router.push('/');
+        router.push("/");
         return;
       }
 
-      const response = await fetch('/api/auth/supplier-subscription-plans', {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await fetch(
+        "/api/auth/supplier-subscription-plans",
+        {
+          method: "GET",
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
 
-      const contentType = response.headers.get('content-type');
-      if (!contentType || !contentType.includes('application/json')) {
+      const contentType = response.headers.get("content-type");
+
+      if (!contentType || !contentType.includes("application/json")) {
         const text = await response.text();
-        console.error('Non-JSON response:', text.substring(0, 200));
-        setPlans([]);
+        console.error("Non-JSON response:", text.substring(0, 200));
+        setFetchError("The server returned an unexpected response.");
         return;
       }
 
-      if (response.ok) {
-        const data = await response.json();
-        const plansData = Array.isArray(data) ? data : data.data || [];
-        setPlans(plansData);
-      } else {
-        const errorData = await response.json();
-        showAlert('error', errorData.message || 'Failed to fetch supplier plans');
+      const data = await response.json();
+
+      if (!response.ok) {
+        setFetchError(data?.message || "Failed to load supplier plans.");
+        return;
       }
+
+      const plansData = Array.isArray(data) ? data : data.data || [];
+
+      setPlans(
+        plansData.map((p: any) => ({
+          ...p,
+          active:
+            p.active === true ||
+            p.active === "true" ||
+            p.isActive === true,
+        }))
+      );
     } catch (error) {
-      console.error('Error fetching supplier plans:', error);
-      showAlert('error', 'Failed to fetch supplier plans');
+      console.error("Error fetching supplier plans:", error);
+      setFetchError("Unable to load supplier plans.");
     } finally {
-      setLoadingPlans(false);
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    const token = localStorage.getItem('adminToken');
+    const token = localStorage.getItem("adminToken");
+
     if (!token) {
       router.push("/");
       return;
     }
+
     fetchPlans();
-    setLoading(false);
+
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
-  // ═══════════════════════════════════════════
-  // ADD PLAN
-  // ═══════════════════════════════════════════
-  const handleAddPlan = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!formData.name || !formData.code || !formData.monthlyPrice) {
-      showAlert('error', 'Please fill in all required fields');
-      return;
-    }
-
-    try {
-      const token = localStorage.getItem('adminToken');
-
-      const payload = {
-        name: formData.name,
-        code: formData.code.toUpperCase(),
-        description: formData.description,
-        monthlyPrice: parseFloat(formData.monthlyPrice),
-        yearlyPrice: parseFloat(formData.yearlyPrice) || parseFloat(formData.monthlyPrice) * 10,
-        maxProducts: formData.maxProducts ? parseInt(formData.maxProducts) : null,
-        maxOrdersPerMonth: formData.maxOrdersPerMonth ? parseInt(formData.maxOrdersPerMonth) : null,
-        maxTeamMembers: formData.maxTeamMembers ? parseInt(formData.maxTeamMembers) : null,
-        maxWarehouses: formData.maxWarehouses ? parseInt(formData.maxWarehouses) : null,
-        bulkPricing: formData.bulkPricing,
-        apiAccess: formData.apiAccess,
-        featuredListings: formData.featuredListings,
-        customBranding: formData.customBranding,
-        whiteLabel: formData.whiteLabel,
-        analytics: formData.analytics,
-        prioritySupport: formData.prioritySupport,
-        advancedReporting: formData.advancedReporting,
-        multiCurrency: formData.multiCurrency,
-        popular: formData.popular,
-        active: true,
-      };
-
-      const response = await fetch('/api/auth/supplier-subscription-plans', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        showAlert('success', 'Supplier plan added successfully!');
-        setShowAddModal(false);
-        resetForm();
-        fetchPlans();
-      } else {
-        showAlert('error', data.message || 'Failed to add supplier plan');
-      }
-    } catch (error) {
-      console.error('Error adding supplier plan:', error);
-      showAlert('error', 'Failed to add supplier plan');
-    }
-  };
-
-  // ═══════════════════════════════════════════
-  // EDIT PLAN
-  // ═══════════════════════════════════════════
-  const handleEditPlan = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingPlan) return;
-
-    try {
-      const token = localStorage.getItem('adminToken');
-
-      const payload = {
-        name: formData.name,
-        description: formData.description,
-        monthlyPrice: parseFloat(formData.monthlyPrice),
-        yearlyPrice: parseFloat(formData.yearlyPrice) || parseFloat(formData.monthlyPrice) * 10,
-        maxProducts: formData.maxProducts ? parseInt(formData.maxProducts) : null,
-        maxOrdersPerMonth: formData.maxOrdersPerMonth ? parseInt(formData.maxOrdersPerMonth) : null,
-        maxTeamMembers: formData.maxTeamMembers ? parseInt(formData.maxTeamMembers) : null,
-        maxWarehouses: formData.maxWarehouses ? parseInt(formData.maxWarehouses) : null,
-        bulkPricing: formData.bulkPricing,
-        apiAccess: formData.apiAccess,
-        featuredListings: formData.featuredListings,
-        customBranding: formData.customBranding,
-        whiteLabel: formData.whiteLabel,
-        analytics: formData.analytics,
-        prioritySupport: formData.prioritySupport,
-        advancedReporting: formData.advancedReporting,
-        multiCurrency: formData.multiCurrency,
-        popular: formData.popular,
-      };
-
-      const response = await fetch(`/api/auth/supplier-subscription-plans/${editingPlan.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        showAlert('success', 'Plan updated successfully!');
-        setShowEditModal(false);
-        setEditingPlan(null);
-        resetForm();
-        fetchPlans();
-      } else {
-        showAlert('error', data.message || 'Failed to update plan');
-      }
-    } catch (error) {
-      console.error('Error updating plan:', error);
-      showAlert('error', 'Failed to update plan');
-    }
-  };
-
-  // ═══════════════════════════════════════════
-  // TOGGLE ACTIVE
-  // ═══════════════════════════════════════════
-  const handleToggleStatus = async (plan: SupplierPlan) => {
-    try {
-      const token = localStorage.getItem('adminToken');
-      const newStatus = !plan.active;
-
-      const response = await fetch(`/api/auth/supplier-subscription-plans/${plan.id}/toggle-active`, {
-        method: 'PATCH',
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-
-      if (response.ok) {
-        setPlans(prev => prev.map(p => 
-          p.id === plan.id ? { ...p, active: newStatus } : p
-        ));
-        showAlert('success', `Plan ${newStatus ? 'activated' : 'deactivated'}!`);
-      } else {
-        const data = await response.json();
-        showAlert('error', data.message || 'Failed to toggle status');
-      }
-    } catch (error) {
-      console.error('Error toggling plan:', error);
-      showAlert('error', 'Failed to toggle status');
-    }
-  };
-
-  // ═══════════════════════════════════════════
-  // DELETE PLAN
-  // ═══════════════════════════════════════════
-  const handleDeletePlan = async () => {
-    const { planId } = deleteModal;
-    if (!planId) return;
-
-    try {
-      const token = localStorage.getItem('adminToken');
-
-      const response = await fetch(`/api/auth/supplier-subscription-plans/${planId}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-
-      if (response.ok || response.status === 204) {
-        setPlans(prev => prev.filter(p => p.id !== planId));
-        setDeleteModal({ isOpen: false, planId: null, planName: "" });
-        showAlert('success', 'Plan deleted successfully!');
-      } else {
-        const data = await response.json();
-        showAlert('error', data.message || 'Failed to delete plan');
-      }
-    } catch (error) {
-      console.error('Error deleting plan:', error);
-      showAlert('error', 'Failed to delete plan');
-    }
-  };
-
-  // ═══════════════════════════════════════════
-  // HELPERS
-  // ═══════════════════════════════════════════
-  const resetForm = () => {
-    setFormData({
-      name: "",
-      code: "",
-      description: "",
-      monthlyPrice: "",
-      yearlyPrice: "",
-      maxProducts: "",
-      maxOrdersPerMonth: "",
-      maxTeamMembers: "",
-      maxWarehouses: "",
-      bulkPricing: false,
-      apiAccess: false,
-      featuredListings: false,
-      customBranding: false,
-      whiteLabel: false,
-      analytics: false,
-      prioritySupport: false,
-      advancedReporting: false,
-      multiCurrency: false,
-      popular: false,
-    });
+  // ─── Modal open / close ───
+  const openAddModal = () => {
+    setEditingPlan(null);
+    setFormData(emptyForm);
+    setShowFormModal(true);
   };
 
   const openEditModal = (plan: SupplierPlan) => {
     setEditingPlan(plan);
+
     setFormData({
       name: plan.name,
       code: plan.code,
-      description: plan.description || '',
-      monthlyPrice: plan.monthlyPrice.toString(),
-      yearlyPrice: plan.yearlyPrice?.toString() || '',
-      maxProducts: plan.maxProducts?.toString() || '',
-      maxOrdersPerMonth: plan.maxOrdersPerMonth?.toString() || '',
-      maxTeamMembers: plan.maxTeamMembers?.toString() || '',
-      maxWarehouses: plan.maxWarehouses?.toString() || '',
+      description: plan.description || "",
+      monthlyPrice: plan.monthlyPrice?.toString() || "",
+      yearlyPrice: plan.yearlyPrice?.toString() || "",
+      maxProducts: plan.maxProducts?.toString() || "",
+      maxOrdersPerMonth: plan.maxOrdersPerMonth?.toString() || "",
+      maxTeamMembers: plan.maxTeamMembers?.toString() || "",
+      maxWarehouses: plan.maxWarehouses?.toString() || "",
       bulkPricing: plan.bulkPricing || false,
       apiAccess: plan.apiAccess || false,
       featuredListings: plan.featuredListings || false,
@@ -391,482 +291,939 @@ export default function SupplierSubscriptionsPage() {
       multiCurrency: plan.multiCurrency || false,
       popular: plan.popular || false,
     });
-    setShowEditModal(true);
+
+    setShowFormModal(true);
   };
 
-  const handleLogout = async () => {
-    setLogoutLoading(true);
+  const closeFormModal = () => {
+    setShowFormModal(false);
+    setEditingPlan(null);
+    setFormData(emptyForm);
+  };
+
+  // ─── Create / update ───
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!formData.name || !formData.code || !formData.monthlyPrice) {
+      showAlert("error", "Please fill in all required fields.");
+      return;
+    }
+
+    const isEdit = !!editingPlan;
+
     try {
-      const token = localStorage.getItem('adminToken');
-      if (token) {
-        await fetch("/api/auth/logout", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token }),
-        });
+      setIsSubmitting(true);
+
+      const token = localStorage.getItem("adminToken");
+
+      if (!token) {
+        router.push("/");
+        return;
+      }
+
+      // The plan code is fixed once created, so it is only sent on add.
+      const payload = isEdit
+        ? buildPayload()
+        : {
+            ...buildPayload(),
+            code: formData.code.toUpperCase(),
+            active: true,
+          };
+
+      const response = await fetch(
+        isEdit
+          ? `/api/auth/supplier-subscription-plans/${editingPlan!.id}`
+          : "/api/auth/supplier-subscription-plans",
+        {
+          method: isEdit ? "PUT" : "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        }
+      );
+
+      const data = await readJson(response);
+
+      if (data === null) return;
+
+      if (response.ok) {
+        showAlert(
+          "success",
+          isEdit
+            ? "Supplier plan updated successfully!"
+            : "Supplier plan added successfully!"
+        );
+
+        closeFormModal();
+        fetchPlans();
+      } else {
+        showAlert(
+          "error",
+          data?.message ||
+            `Failed to ${isEdit ? "update" : "add"} supplier plan`
+        );
       }
     } catch (error) {
-      console.error("Logout error:", error);
+      console.error("Save supplier plan error:", error);
+
+      showAlert(
+        "error",
+        `Failed to ${isEdit ? "update" : "add"} supplier plan`
+      );
+    } finally {
+      setIsSubmitting(false);
     }
-    localStorage.removeItem('adminToken');
-    localStorage.removeItem('adminData');
-    router.push("/");
   };
 
+  // ─── Activate / deactivate ───
+  const handleToggleStatus = async (plan: SupplierPlan) => {
+    const newStatus = !plan.active;
+
+    try {
+      setTogglingId(plan.id);
+
+      const token = localStorage.getItem("adminToken");
+
+      if (!token) {
+        router.push("/");
+        return;
+      }
+
+      const response = await fetch(
+        `/api/auth/supplier-subscription-plans/${plan.id}/toggle-active`,
+        {
+          method: "PATCH",
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+
+      if (response.ok) {
+        setPlans((prev) =>
+          prev.map((p) =>
+            p.id === plan.id ? { ...p, active: newStatus } : p
+          )
+        );
+
+        showAlert(
+          "success",
+          `Supplier plan ${newStatus ? "activated" : "deactivated"} successfully!`
+        );
+
+        return;
+      }
+
+      const data = await readJson(response);
+
+      if (data === null) return;
+
+      showAlert(
+        "error",
+        data?.message || "Failed to update supplier plan status"
+      );
+    } catch (error) {
+      console.error("Toggle supplier plan error:", error);
+      showAlert("error", "Failed to update supplier plan status");
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  // ─── Delete ───
+  const openDeleteModal = (plan: SupplierPlan) => {
+    setDeleteModal({
+      isOpen: true,
+      planId: plan.id,
+      planName: plan.name,
+    });
+  };
+
+  const handleDeletePlan = async () => {
+    const { planId } = deleteModal;
+
+    if (!planId) return;
+
+    try {
+      setIsDeleting(true);
+
+      const token = localStorage.getItem("adminToken");
+
+      if (!token) {
+        router.push("/");
+        return;
+      }
+
+      const response = await fetch(
+        `/api/auth/supplier-subscription-plans/${planId}`,
+        {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+
+      if (response.ok || response.status === 204) {
+        setPlans((prev) => prev.filter((p) => p.id !== planId));
+        setDeleteModal(emptyDeleteModal);
+        showAlert("success", "Supplier plan deleted successfully!");
+        return;
+      }
+
+      const data = await readJson(response);
+
+      if (data !== null) {
+        showAlert(
+          "error",
+          data?.message || "Failed to delete supplier plan"
+        );
+      }
+
+      setDeleteModal(emptyDeleteModal);
+    } catch (error) {
+      console.error("Delete supplier plan error:", error);
+      showAlert("error", "Failed to delete supplier plan");
+      setDeleteModal(emptyDeleteModal);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // ─── Stats & filtering ───
   const stats = {
     total: plans.length,
-    active: plans.filter(p => p.active).length,
-    popular: plans.filter(p => p.popular).length,
-    avgPrice: plans.length > 0 
-      ? (plans.reduce((a, p) => a + p.monthlyPrice, 0) / plans.length).toFixed(2)
-      : "0.00",
+    active: plans.filter((p) => p.active).length,
+    popular: plans.filter((p) => p.popular).length,
+    avgPrice:
+      plans.length > 0
+        ? (
+            plans.reduce(
+              (acc, p) => acc + (Number(p.monthlyPrice) || 0),
+              0
+            ) / plans.length
+          ).toFixed(2)
+        : "0.00",
   };
 
-  const filteredPlans = plans.filter((plan) =>
-    plan.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    plan.code.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredPlans = plans.filter((plan) => {
+    const q = searchTerm.toLowerCase();
 
-  if (loading || loadingPlans) {
+    const matchesSearch =
+      plan.name.toLowerCase().includes(q) ||
+      plan.code.toLowerCase().includes(q);
+
+    const matchesStatus =
+      filterStatus === "All" ||
+      (filterStatus === "Active" && plan.active) ||
+      (filterStatus === "Inactive" && !plan.active);
+
+    return matchesSearch && matchesStatus;
+  });
+
+  // ─── Loading ───
+  if (loading) {
     return (
-      <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-gradient-to-br from-blue-950 via-indigo-900 to-blue-950">
-        <ThreeScene />
-        <div className="relative z-10 flex flex-col items-center gap-4">
-          <div className="h-12 w-12 animate-spin rounded-full border-4 border-blue-500/30 border-t-blue-500"></div>
-          <p className="text-sm text-blue-300/60">Loading supplier plans...</p>
+      <DashboardLayout title="Supplier Plans">
+        <div className="min-h-[50vh] bg-slate-50">
+          <div className="flex h-[50vh] items-center justify-center">
+            <div className="flex flex-col items-center gap-3">
+              <div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-blue-600" />
+              <p className="text-[13px] font-medium text-slate-500">
+                Loading supplier plans…
+              </p>
+            </div>
+          </div>
         </div>
-      </div>
+      </DashboardLayout>
     );
   }
 
   return (
-    <div className="h-screen flex flex-col bg-gradient-to-br from-blue-950 via-indigo-900 to-blue-950 overflow-hidden">
-      <ThreeScene />
+    <DashboardLayout
+      title="Supplier Plans"
+      description="Subscription tiers suppliers pay for, with limits on products, orders and team."
+      action={
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={fetchPlans}
+            className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13px] font-semibold text-slate-600 shadow-sm transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+          >
+            <ArrowPathIcon className="h-4 w-4" />
+            Refresh
+          </button>
 
-      <div className="relative z-10 flex flex-col h-full">
-        {/* Top Nav */}
-        <div className="flex items-center justify-between px-3 sm:px-4 md:px-6 lg:px-8 py-2.5 sm:py-3 bg-white/5 backdrop-blur-md border-b border-white/10 flex-shrink-0">
-          <div className="flex items-center gap-2 sm:gap-3">
-            <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="lg:hidden text-white/60 hover:text-white transition-colors p-1"
+          <button
+            onClick={openAddModal}
+            className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-blue-700"
+          >
+            <PlusIcon className="h-4 w-4" />
+            Add Supplier Plan
+          </button>
+        </div>
+      }
+    >
+      <div className="min-h-screen bg-slate-50">
+        <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+
+          {/* Alert Notifications */}
+          {alert && (
+            <div
+              className={`flex items-center gap-3 rounded-xl border p-4 shadow-sm ${
+                alert.type === "success"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-red-200 bg-red-50 text-red-700"
+              }`}
             >
-              <Bars3Icon className="h-5 w-5 sm:h-6 sm:w-6" />
-            </button>
-            <Link href="/dashboard" className="text-white/60 hover:text-white transition-colors">
-              <ChevronLeftIcon className="h-5 w-5 sm:h-6 sm:w-6" />
-            </Link>
-            <div className="flex items-center gap-2">
-              <TruckIcon className="h-6 w-6 sm:h-7 sm:w-8 text-cyan-400" />
-              <div>
-                <h1 className="text-sm sm:text-base md:text-lg font-bold text-white">KROWNBRAIDS</h1>
-                <p className="hidden xs:block text-[8px] sm:text-[9px] md:text-[10px] text-blue-300/50 tracking-widest uppercase">Supplier Plans</p>
+              {alert.type === "success" ? (
+                <CheckCircleIcon className="h-5 w-5 shrink-0" />
+              ) : (
+                <ExclamationTriangleIcon className="h-5 w-5 shrink-0" />
+              )}
+
+              <span className="text-[13px] font-medium">
+                {alert.message}
+              </span>
+
+              <button
+                onClick={() => setAlert(null)}
+                className="ml-auto rounded-md p-1 opacity-60 transition-opacity hover:opacity-100"
+              >
+                <XCircleIcon className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {/* Fetch Error */}
+          {fetchError && (
+            <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700 shadow-sm">
+              <XCircleIcon className="h-5 w-5 shrink-0" />
+
+              <span className="text-[13px] font-medium">
+                {fetchError}
+              </span>
+
+              <button
+                onClick={fetchPlans}
+                className="ml-auto rounded-lg border border-red-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-red-700 transition-colors hover:bg-red-100"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {/* Stats Row */}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Supplier Plans
+                </p>
+                <div className="rounded-lg bg-blue-50 p-2">
+                  <CubeIcon className="h-5 w-5 text-blue-600" />
+                </div>
               </div>
+
+              <p className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
+                {stats.total}
+              </p>
+
+              <p className="mt-1 text-[12px] text-slate-500">
+                Total subscription tiers
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Active Plans
+                </p>
+                <div className="rounded-lg bg-emerald-50 p-2">
+                  <CheckCircleIcon className="h-5 w-5 text-emerald-600" />
+                </div>
+              </div>
+
+              <p className="mt-3 text-2xl font-bold tracking-tight text-emerald-700">
+                {stats.active}
+              </p>
+
+              <p className="mt-1 text-[12px] text-slate-500">
+                Currently available
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Popular Plans
+                </p>
+                <div className="rounded-lg bg-indigo-50 p-2">
+                  <CheckCircleIcon className="h-5 w-5 text-indigo-600" />
+                </div>
+              </div>
+
+              <p className="mt-3 text-2xl font-bold tracking-tight text-indigo-700">
+                {stats.popular}
+              </p>
+
+              <p className="mt-1 text-[12px] text-slate-500">
+                Featured subscription tiers
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Average Monthly Price
+                </p>
+                <div className="rounded-lg bg-sky-50 p-2">
+                  <CubeIcon className="h-5 w-5 text-sky-600" />
+                </div>
+              </div>
+
+              <p className="mt-3 text-2xl font-bold tracking-tight text-sky-700">
+                £{stats.avgPrice}
+              </p>
+
+              <p className="mt-1 text-[12px] text-slate-500">
+                Average across all plans
+              </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 sm:gap-3 md:gap-4">
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="bg-gradient-to-r from-amber-500 to-orange-500 px-2 sm:px-3 md:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-xs sm:text-sm font-medium text-white shadow-lg hover:shadow-amber-500/30 transition-all flex items-center gap-1.5"
-            >
-              <PlusIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-              <span className="hidden xs:inline">Add Plan</span>
-            </button>
-            <button
-              onClick={handleLogout}
-              disabled={logoutLoading}
-              className="text-xs sm:text-sm text-white/60 hover:text-white transition-colors px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg hover:bg-white/10 flex items-center gap-1.5"
-            >
-              <ArrowRightOnRectangleIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-              Logout
-            </button>
-          </div>
-        </div>
 
-        <div className="flex flex-1 overflow-hidden">
-          {/* Desktop Sidebar */}
-          <div className="hidden lg:block w-56 xl:w-64 border-r border-white/10 bg-gradient-to-b from-blue-950/50 to-indigo-950/50 backdrop-blur-sm flex-shrink-0 overflow-y-auto p-3 xl:p-4 space-y-1">
-            {navItems.map((item) => {
-              const IconComponent = item.icon;
-              return (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  className={`flex items-center gap-3 px-3 xl:px-4 py-2.5 rounded-xl transition-all duration-200 text-sm ${
-                    item.current
-                      ? "bg-white/10 text-white border border-white/20"
-                      : "text-blue-300/60 hover:text-white hover:bg-white/5"
+          {/* Filter Bar */}
+          <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative max-w-md flex-1">
+              <MagnifyingGlassIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+
+              <input
+                type="text"
+                placeholder="Search by plan name or code..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-4 text-[13px] text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/10"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {statusFilters.map((status) => (
+                <button
+                  key={status}
+                  onClick={() => setFilterStatus(status)}
+                  className={`rounded-lg px-4 py-2 text-[12px] font-semibold transition-colors ${
+                    filterStatus === status
+                      ? "bg-blue-600 text-white shadow-sm"
+                      : "border border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
                   }`}
                 >
-                  <IconComponent className="h-5 w-5 flex-shrink-0" />
-                  <span className="font-medium">{item.name}</span>
-                  {item.current && (
-                    <span className="ml-auto h-1.5 w-1.5 rounded-full bg-cyan-400" />
-                  )}
-                </Link>
+                  {status}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Plans Grid */}
+          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {filteredPlans.map((plan) => {
+              const isToggling = togglingId === plan.id;
+
+              const enabledFeatures = FEATURES.filter(
+                (f) => f.key !== "popular" && plan[f.key]
+              );
+
+              return (
+                <div
+                  key={plan.id}
+                  className={`flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${
+                    !plan.active ? "opacity-70" : ""
+                  }`}
+                >
+                  <div className="h-1 w-full bg-blue-600" />
+
+                  <div className="p-5">
+                    {/* Header */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="truncate text-[15px] font-bold text-slate-900">
+                            {plan.name}
+                          </h3>
+
+                          {plan.popular && (
+                            <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-blue-700">
+                              Popular
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="mt-1 text-[12px] font-medium text-slate-400">
+                          {plan.code}
+                        </p>
+                      </div>
+
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                          plan.active
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : "border-red-200 bg-red-50 text-red-700"
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            plan.active ? "bg-emerald-500" : "bg-red-500"
+                          }`}
+                        />
+                        {plan.active ? "Active" : "Inactive"}
+                      </span>
+                    </div>
+
+                    {/* Price */}
+                    <div className="mt-5 rounded-xl bg-slate-50 p-4">
+                      <p className="text-3xl font-bold tracking-tight text-slate-900">
+                        £{plan.monthlyPrice}
+                        <span className="ml-1 text-[13px] font-medium text-slate-500">
+                          /month
+                        </span>
+                      </p>
+
+                      {plan.yearlyPrice ? (
+                        <p className="mt-1.5 text-[12px] font-medium text-emerald-700">
+                          or £{plan.yearlyPrice}/year
+                        </p>
+                      ) : null}
+                    </div>
+
+                    {plan.description && (
+                      <p className="mt-4 text-[13px] leading-relaxed text-slate-600">
+                        {plan.description}
+                      </p>
+                    )}
+
+                    {/* Limits */}
+                    <div className="mt-5">
+                      <h4 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Plan Limits
+                      </h4>
+
+                      <ul className="space-y-2.5 text-[13px] text-slate-600">
+                        <li className="flex items-center gap-2.5">
+                          <CheckCircleIcon className="h-4 w-4 shrink-0 text-blue-600" />
+                          {limitText(
+                            plan.maxProducts,
+                            "product",
+                            "products"
+                          )}
+                        </li>
+
+                        <li className="flex items-center gap-2.5">
+                          <CheckCircleIcon className="h-4 w-4 shrink-0 text-blue-600" />
+                          {plan.maxOrdersPerMonth === null ||
+                          plan.maxOrdersPerMonth === undefined
+                            ? "Unlimited orders/month"
+                            : `Up to ${plan.maxOrdersPerMonth} orders/month`}
+                        </li>
+
+                        <li className="flex items-center gap-2.5">
+                          <CheckCircleIcon className="h-4 w-4 shrink-0 text-blue-600" />
+                          {limitText(
+                            plan.maxTeamMembers,
+                            "team member",
+                            "team members"
+                          )}
+                        </li>
+
+                        <li className="flex items-center gap-2.5">
+                          <CheckCircleIcon className="h-4 w-4 shrink-0 text-blue-600" />
+                          {limitText(
+                            plan.maxWarehouses,
+                            "warehouse",
+                            "warehouses"
+                          )}
+                        </li>
+                      </ul>
+                    </div>
+
+                    {/* Features */}
+                    {enabledFeatures.length > 0 && (
+                      <div className="mt-5 border-t border-slate-100 pt-4">
+                        <h4 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          Included Features
+                        </h4>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {enabledFeatures.map((f) => (
+                            <span
+                              key={f.key}
+                              className="rounded-md border border-blue-100 bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-blue-700"
+                            >
+                              {f.label}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Actions */}
+                  <div className="border-t border-slate-100 bg-slate-50/70 p-4">
+                    <div className="flex gap-2">
+                      {plan.active ? (
+                        <button
+                          onClick={() => handleToggleStatus(plan)}
+                          disabled={isToggling}
+                          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-[12px] font-semibold text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <XCircleIcon className="h-4 w-4" />
+                          {isToggling ? "Updating..." : "Deactivate"}
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleToggleStatus(plan)}
+                          disabled={isToggling}
+                          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[12px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <CheckCircleIcon className="h-4 w-4" />
+                          {isToggling ? "Updating..." : "Activate"}
+                        </button>
+                      )}
+
+                      <button
+                        onClick={() => openEditModal(plan)}
+                        className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-[12px] font-semibold text-slate-600 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                      >
+                        <PencilSquareIcon className="h-4 w-4" />
+                        Edit
+                      </button>
+
+                      <button
+                        onClick={() => openDeleteModal(plan)}
+                        className="flex items-center justify-center rounded-lg border border-red-100 bg-red-50 px-3 py-2.5 text-red-600 transition-colors hover:border-red-200 hover:bg-red-100 hover:text-red-700"
+                        title="Delete supplier plan"
+                      >
+                        <TrashIcon className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
               );
             })}
           </div>
 
-          {/* Mobile Sidebar */}
-          {sidebarOpen && (
-            <>
-              <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
-              <div className="fixed left-0 top-0 h-full w-[280px] bg-gradient-to-b from-blue-950 to-indigo-950 z-50 lg:hidden p-4 border-r border-white/10 overflow-y-auto">
-                <div className="flex items-center justify-between mb-6">
-                  <div className="flex items-center gap-2">
-                    <TruckIcon className="h-6 w-6 text-cyan-400" />
-                    <span className="text-sm font-bold text-white">KROWNBRAIDS</span>
-                  </div>
-                  <button onClick={() => setSidebarOpen(false)} className="text-white/60 hover:text-white">
-                    <XMarkIcon className="h-6 w-6" />
-                  </button>
-                </div>
-                <div className="space-y-1">
-                  {navItems.map((item) => {
-                    const IconComponent = item.icon;
-                    return (
-                      <Link
-                        key={item.name}
-                        href={item.href}
-                        onClick={() => setSidebarOpen(false)}
-                        className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-200 ${
-                          item.current
-                            ? "bg-white/10 text-white border border-white/20"
-                            : "text-blue-300/60 hover:text-white hover:bg-white/5"
-                        }`}
-                      >
-                        <IconComponent className="h-5 w-5" />
-                        <span className="text-sm font-medium">{item.name}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
+          {/* Empty State */}
+          {filteredPlans.length === 0 && !fetchError && (
+            <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white px-6 py-16 text-center shadow-sm">
+              <div className="mb-4 rounded-2xl bg-blue-50 p-4">
+                <CubeIcon className="h-9 w-9 text-blue-600" />
               </div>
-            </>
-          )}
 
-          {/* Main Content */}
-          <div className="flex-1 overflow-y-auto px-3 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-5 md:py-6">
-            {alert && (
-              <div className={`mb-4 p-3 rounded-xl flex items-center gap-3 ${
-                alert.type === 'success' 
-                  ? 'bg-green-500/20 border border-green-400/30 text-green-400'
-                  : 'bg-red-500/20 border border-red-400/30 text-red-400'
-              }`}>
-                {alert.type === 'success' ? <CheckCircleIcon className="h-5 w-5" /> : <XCircleIcon className="h-5 w-5" />}
-                <span className="text-sm">{alert.message}</span>
-              </div>
-            )}
+              <p className="text-[15px] font-bold text-slate-900">
+                {searchTerm || filterStatus !== "All"
+                  ? "No supplier plans found"
+                  : "No supplier plans yet"}
+              </p>
 
-            {/* Stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 md:gap-4 mb-4 sm:mb-5 md:mb-6">
-              <div className="bg-white/5 rounded-xl p-2.5 sm:p-3 border border-white/10">
-                <p className="text-[8px] sm:text-[10px] text-blue-300/50 uppercase tracking-wider">Total Plans</p>
-                <p className="text-base sm:text-lg md:text-xl font-bold text-white">{stats.total}</p>
-              </div>
-              <div className="bg-white/5 rounded-xl p-2.5 sm:p-3 border border-white/10">
-                <p className="text-[8px] sm:text-[10px] text-green-400/50 uppercase tracking-wider">Active</p>
-                <p className="text-base sm:text-lg md:text-xl font-bold text-green-400">{stats.active}</p>
-              </div>
-              <div className="bg-white/5 rounded-xl p-2.5 sm:p-3 border border-white/10">
-                <p className="text-[8px] sm:text-[10px] text-purple-400/50 uppercase tracking-wider">Popular</p>
-                <p className="text-base sm:text-lg md:text-xl font-bold text-purple-400">{stats.popular}</p>
-              </div>
-              <div className="bg-white/5 rounded-xl p-2.5 sm:p-3 border border-white/10">
-                <p className="text-[8px] sm:text-[10px] text-amber-400/50 uppercase tracking-wider">Avg Price</p>
-                <p className="text-base sm:text-lg md:text-xl font-bold text-amber-400">£{stats.avgPrice}</p>
-              </div>
-            </div>
+              <p className="mt-1 max-w-sm text-[13px] text-slate-500">
+                {searchTerm || filterStatus !== "All"
+                  ? "Try adjusting your search or status filters."
+                  : "Add your first supplier plan to get started."}
+              </p>
 
-            {/* Search */}
-            <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 md:gap-4 mb-4 sm:mb-5 md:mb-6">
-              <div className="flex-1 relative">
-                <MagnifyingGlassIcon className="absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 text-blue-300/30" />
-                <input
-                  type="text"
-                  placeholder="Search supplier plans..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-lg sm:rounded-xl px-7 sm:px-9 py-1.5 sm:py-2 md:py-2.5 text-xs sm:text-sm text-white placeholder:text-blue-300/30 focus:outline-none focus:ring-2 focus:ring-blue-400/50"
-                />
-              </div>
-            </div>
-
-            {/* Plans Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 md:gap-5">
-              {filteredPlans.map((plan) => (
-                <div
-                  key={plan.id}
-                  className={`bg-white/5 backdrop-blur-sm rounded-xl sm:rounded-2xl border border-white/10 p-3 sm:p-4 hover:border-white/20 transition-all ${
-                    !plan.active ? 'opacity-60' : ''
-                  }`}
+              {!searchTerm && filterStatus === "All" && (
+                <button
+                  onClick={openAddModal}
+                  className="mt-5 flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-blue-700"
                 >
-                  <div className="h-1 w-full rounded-full bg-gradient-to-r from-cyan-500 to-blue-500 mb-3" />
-
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-sm sm:text-base font-bold text-white">{plan.name}</h3>
-                        {plan.popular && (
-                          <span className="text-[8px] bg-gradient-to-r from-amber-500 to-orange-500 px-1.5 py-0.5 rounded-full text-white font-medium">
-                            Popular
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xl sm:text-2xl font-bold text-white mt-1">£{plan.monthlyPrice}</p>
-                      <p className="text-[10px] sm:text-xs text-blue-300/50">/month</p>
-                      {plan.description && (
-                        <p className="text-[10px] sm:text-xs text-white/40 mt-1">{plan.description}</p>
-                      )}
-                    </div>
-                    <div className="flex flex-col items-end gap-1">
-                      <span className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[8px] sm:text-[10px] font-medium ${
-                        plan.active 
-                          ? "bg-green-500/20 text-green-400 border border-green-400/30"
-                          : "bg-red-500/20 text-red-400 border border-red-400/30"
-                      }`}>
-                        {plan.active ? 'Active' : 'Inactive'}
-                      </span>
-                      <span className="text-[8px] text-white/40">{plan.code}</span>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 space-y-1">
-                    <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-white/60">
-                      <CheckCircleIcon className="h-3 w-3 text-green-400 flex-shrink-0" />
-                      {plan.maxProducts === null ? "Unlimited products" : `${plan.maxProducts} products`}
-                    </div>
-                    <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-white/60">
-                      <CheckCircleIcon className="h-3 w-3 text-green-400 flex-shrink-0" />
-                      {plan.maxOrdersPerMonth === null ? "Unlimited orders" : `${plan.maxOrdersPerMonth} orders/month`}
-                    </div>
-                    {plan.bulkPricing && (
-                      <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-white/60">
-                        <CheckCircleIcon className="h-3 w-3 text-green-400 flex-shrink-0" />
-                        Bulk pricing
-                      </div>
-                    )}
-                    {plan.apiAccess && (
-                      <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-white/60">
-                        <CheckCircleIcon className="h-3 w-3 text-green-400 flex-shrink-0" />
-                        API access
-                      </div>
-                    )}
-                    {plan.whiteLabel && (
-                      <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-white/60">
-                        <CheckCircleIcon className="h-3 w-3 text-green-400 flex-shrink-0" />
-                        White-label
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-between pt-3 mt-3 border-t border-white/5">
-                    <button
-                      onClick={() => handleToggleStatus(plan)}
-                      className={`text-[10px] sm:text-xs font-medium transition-colors ${
-                        plan.active 
-                          ? 'text-red-400/60 hover:text-red-400' 
-                          : 'text-green-400/60 hover:text-green-400'
-                      }`}
-                    >
-                      {plan.active ? 'Deactivate' : 'Activate'}
-                    </button>
-                    <div className="flex gap-1 sm:gap-1.5">
-                      <button
-                        onClick={() => openEditModal(plan)}
-                        className="p-1 rounded hover:bg-white/10 text-yellow-300/50 hover:text-yellow-300 transition-colors"
-                      >
-                        <PencilSquareIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                      </button>
-                      <button
-                        onClick={() => setDeleteModal({ isOpen: true, planId: plan.id, planName: plan.name })}
-                        className="p-1 rounded hover:bg-white/10 text-red-400/50 hover:text-red-400 transition-colors"
-                      >
-                        <TrashIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
+                  <PlusIcon className="h-4 w-4" />
+                  Add Supplier Plan
+                </button>
+              )}
             </div>
-
-            {filteredPlans.length === 0 && (
-              <div className="text-center py-8 sm:py-10 md:py-12">
-                <div className="text-4xl sm:text-5xl mb-3">📦</div>
-                <p className="text-sm sm:text-base text-white/60">No supplier plans found</p>
-                <p className="text-xs sm:text-sm text-blue-300/40 mt-1">Try adjusting your search</p>
-              </div>
-            )}
-          </div>
+          )}
         </div>
       </div>
 
-      {/* Add / Edit Modal (shared component could be built later) */}
-      {(showAddModal || showEditModal) && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-gradient-to-br from-blue-950 to-indigo-950 rounded-2xl border border-white/10 p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold text-white">
-                {showEditModal ? 'Edit Supplier Plan' : 'Add Supplier Plan'}
-              </h2>
+      {/* Add / Edit Supplier Plan Modal */}
+      {showFormModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            {/* Modal Header */}
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-6 py-5">
+              <div>
+                <h3 className="text-[18px] font-bold text-slate-900">
+                  {editingPlan
+                    ? "Edit Supplier Plan"
+                    : "Add Supplier Plan"}
+                </h3>
+
+                <p className="mt-1 text-[12px] text-slate-500">
+                  Configure pricing, limits and available features.
+                </p>
+              </div>
+
               <button
-                onClick={() => {
-                  setShowAddModal(false);
-                  setShowEditModal(false);
-                  setEditingPlan(null);
-                  resetForm();
-                }}
-                className="text-white/60 hover:text-white"
+                onClick={closeFormModal}
+                className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
               >
-                <XMarkIcon className="h-6 w-6" />
+                <XMarkIcon className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={showEditModal ? handleEditPlan : handleAddPlan} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Plan Name *</label>
-                  <input
-                    type="text"
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Plan Code *</label>
-                  <input
-                    type="text"
-                    value={formData.code}
-                    onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white"
-                    required
-                    disabled={showEditModal}
-                  />
+            <form onSubmit={handleSubmit} className="space-y-5 p-6">
+              {/* Basic Information */}
+              <div>
+                <h4 className="mb-3 text-[12px] font-bold uppercase tracking-wider text-slate-500">
+                  Basic Information
+                </h4>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className={labelClass}>
+                      Plan name *
+                    </label>
+
+                    <input
+                      type="text"
+                      value={formData.name}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          name: e.target.value,
+                        })
+                      }
+                      className={inputClass}
+                      placeholder="e.g. Wholesale"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>
+                      Plan code *
+                    </label>
+
+                    <input
+                      type="text"
+                      value={formData.code}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          code: e.target.value.toUpperCase(),
+                        })
+                      }
+                      className={inputClass}
+                      placeholder="e.g. WHOLESALE"
+                      required
+                      disabled={!!editingPlan}
+                    />
+
+                    {editingPlan && (
+                      <p className="mt-1.5 text-[11px] text-slate-400">
+                        The code can’t be changed after creation.
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
 
+              {/* Description */}
               <div>
-                <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Description</label>
+                <label className={labelClass}>
+                  Description
+                </label>
+
                 <textarea
                   value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white"
-                  rows={2}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      description: e.target.value,
+                    })
+                  }
+                  className={`${inputClass} resize-none`}
+                  placeholder="Who is this plan for?"
+                  rows={3}
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Monthly Price *</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={formData.monthlyPrice}
-                    onChange={(e) => setFormData({ ...formData, monthlyPrice: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Yearly Price</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={formData.yearlyPrice}
-                    onChange={(e) => setFormData({ ...formData, yearlyPrice: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white"
-                  />
+              {/* Pricing */}
+              <div className="border-t border-slate-100 pt-5">
+                <h4 className="mb-3 text-[12px] font-bold uppercase tracking-wider text-slate-500">
+                  Pricing
+                </h4>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className={labelClass}>
+                      Monthly price (£) *
+                    </label>
+
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={formData.monthlyPrice}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          monthlyPrice: e.target.value,
+                        })
+                      }
+                      className={inputClass}
+                      placeholder="49.99"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>
+                      Yearly price (£)
+                    </label>
+
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={formData.yearlyPrice}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          yearlyPrice: e.target.value,
+                        })
+                      }
+                      className={inputClass}
+                      placeholder="Defaults to 10× monthly"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Max Products (blank = unlimited)</label>
+              {/* Limits */}
+              <div className="border-t border-slate-100 pt-5">
+                <h4 className="mb-1 text-[12px] font-bold uppercase tracking-wider text-slate-500">
+                  Plan Limits
+                </h4>
+
+                <p className="mb-3 text-[12px] text-slate-400">
+                  Leave blank for unlimited access.
+                </p>
+
+                <div className="grid gap-3 sm:grid-cols-2">
                   <input
                     type="number"
+                    min="0"
                     value={formData.maxProducts}
-                    onChange={(e) => setFormData({ ...formData, maxProducts: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white"
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        maxProducts: e.target.value,
+                      })
+                    }
+                    className={inputClass}
+                    placeholder="Max products"
                   />
-                </div>
-                <div>
-                  <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Max Orders/Month</label>
+
                   <input
                     type="number"
+                    min="0"
                     value={formData.maxOrdersPerMonth}
-                    onChange={(e) => setFormData({ ...formData, maxOrdersPerMonth: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white"
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        maxOrdersPerMonth: e.target.value,
+                      })
+                    }
+                    className={inputClass}
+                    placeholder="Max orders per month"
                   />
-                </div>
-                <div>
-                  <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Max Team Members</label>
+
                   <input
                     type="number"
+                    min="0"
                     value={formData.maxTeamMembers}
-                    onChange={(e) => setFormData({ ...formData, maxTeamMembers: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white"
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        maxTeamMembers: e.target.value,
+                      })
+                    }
+                    className={inputClass}
+                    placeholder="Max team members"
                   />
-                </div>
-                <div>
-                  <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Max Warehouses</label>
+
                   <input
                     type="number"
+                    min="0"
                     value={formData.maxWarehouses}
-                    onChange={(e) => setFormData({ ...formData, maxWarehouses: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-sm text-white"
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        maxWarehouses: e.target.value,
+                      })
+                    }
+                    className={inputClass}
+                    placeholder="Max warehouses"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="text-xs text-blue-300/50 uppercase tracking-wider block mb-1.5">Features</label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {[
-                    { key: 'bulkPricing', label: 'Bulk Pricing' },
-                    { key: 'apiAccess', label: 'API Access' },
-                    { key: 'featuredListings', label: 'Featured Listings' },
-                    { key: 'customBranding', label: 'Custom Branding' },
-                    { key: 'whiteLabel', label: 'White Label' },
-                    { key: 'analytics', label: 'Analytics' },
-                    { key: 'prioritySupport', label: 'Priority Support' },
-                    { key: 'advancedReporting', label: 'Advanced Reporting' },
-                    { key: 'multiCurrency', label: 'Multi-Currency' },
-                    { key: 'popular', label: 'Popular (Featured)' },
-                  ].map(({ key, label }) => (
-                    <label key={key} className="flex items-center gap-2 text-sm text-white/60">
+              {/* Features */}
+              <div className="border-t border-slate-100 pt-5">
+                <h4 className="mb-3 text-[12px] font-bold uppercase tracking-wider text-slate-500">
+                  Features
+                </h4>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
+                  {FEATURES.map(({ key, label }) => (
+                    <label
+                      key={key}
+                      className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-3 text-[12px] font-medium transition-colors ${
+                        formData[key]
+                          ? "border-blue-200 bg-blue-50 text-blue-700"
+                          : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-slate-50"
+                      }`}
+                    >
                       <input
                         type="checkbox"
-                        checked={formData[key as keyof typeof formData] as boolean}
-                        onChange={(e) => setFormData({ ...formData, [key]: e.target.checked })}
-                        className="w-4 h-4 accent-amber-500"
+                        checked={formData[key]}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            [key]: e.target.checked,
+                          })
+                        }
+                        className="h-4 w-4 rounded border-slate-300 accent-blue-600"
                       />
+
                       {label}
                     </label>
                   ))}
                 </div>
               </div>
 
-              <div className="flex gap-3 pt-2">
+              {/* Form Actions */}
+              <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row">
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowAddModal(false);
-                    setShowEditModal(false);
-                    setEditingPlan(null);
-                    resetForm();
-                  }}
-                  className="flex-1 px-4 py-2 bg-white/5 border border-white/10 rounded-lg text-sm font-medium text-white/60 hover:text-white"
+                  onClick={closeFormModal}
+                  className="flex-1 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
                 >
                   Cancel
                 </button>
+
                 <button
                   type="submit"
-                  className="flex-1 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 rounded-lg text-sm font-medium text-white"
+                  disabled={isSubmitting}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {showEditModal ? 'Update Plan' : 'Add Plan'}
+                  {isSubmitting ? (
+                    <>
+                      <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                      Saving...
+                    </>
+                  ) : editingPlan ? (
+                    "Save changes"
+                  ) : (
+                    "Add Supplier Plan"
+                  )}
                 </button>
               </div>
             </form>
@@ -874,36 +1231,54 @@ export default function SupplierSubscriptionsPage() {
         </div>
       )}
 
-      {/* Delete Confirmation */}
+      {/* Delete Confirmation Modal */}
       {deleteModal.isOpen && (
-        <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-          <div className="bg-gradient-to-br from-blue-950 to-indigo-950 rounded-2xl border border-white/10 p-6 max-w-md w-full">
-            <div className="flex items-center justify-center mb-4">
-              <div className="h-16 w-16 rounded-full bg-red-500/20 flex items-center justify-center">
-                <ExclamationTriangleIcon className="h-8 w-8 text-red-400" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="p-6">
+              <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-red-50">
+                <TrashIcon className="h-5 w-5 text-red-600" />
               </div>
+
+              <h3 className="text-[18px] font-bold text-slate-900">
+                Delete Supplier Plan
+              </h3>
+
+              <p className="mt-2 text-[13px] leading-relaxed text-slate-600">
+                Are you sure you want to delete{" "}
+                <span className="font-semibold text-slate-900">
+                  “{deleteModal.planName}”
+                </span>
+                ? This will permanently delete the plan and cannot be undone.
+              </p>
             </div>
-            <h2 className="text-xl font-bold text-white text-center mb-2">Delete Supplier Plan</h2>
-            <p className="text-white/60 text-center text-sm mb-6">
-              Are you sure you want to delete <span className="text-white font-medium">"{deleteModal.planName}"</span>?
-            </p>
-            <div className="flex gap-3">
+
+            <div className="flex gap-3 border-t border-slate-100 bg-slate-50 p-5">
               <button
-                onClick={() => setDeleteModal({ isOpen: false, planId: null, planName: "" })}
-                className="flex-1 px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white/60 hover:text-white"
+                onClick={() => setDeleteModal(emptyDeleteModal)}
+                className="flex-1 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
               >
                 Cancel
               </button>
+
               <button
                 onClick={handleDeletePlan}
-                className="flex-1 px-4 py-2.5 bg-gradient-to-r from-red-500 to-pink-500 rounded-xl text-sm text-white"
+                disabled={isDeleting}
+                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Delete Plan
+                {isDeleting ? (
+                  <>
+                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    Deleting...
+                  </>
+                ) : (
+                  "Delete"
+                )}
               </button>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </DashboardLayout>
   );
 }

@@ -1,18 +1,18 @@
-// app/dashboard/suppliers/SupplierDetailDrawer.tsx
+
 "use client";
 
 import { useState } from "react";
 import {
-  X,
-  CheckCircle,
-  XCircle,
-  Mail,
-  Phone,
-  Building,
-  CreditCard,
-  Calendar,
-  TriangleAlert,
-} from "lucide-react";
+  XMarkIcon,
+  CheckCircleIcon,
+  XCircleIcon,
+  EnvelopeIcon,
+  PhoneIcon,
+  BuildingOfficeIcon,
+  CreditCardIcon,
+  CalendarIcon,
+  ExclamationTriangleIcon,
+} from "@heroicons/react/24/outline";
 
 export interface SupplierWithStatus {
   id: string;
@@ -58,17 +58,18 @@ interface Props {
 
 function formatDate(value: string | null): string {
   if (!value) return "—";
-  try {
-    return new Date(value).toLocaleString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return value;
-  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return value;
+
+  return date.toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function Row({
@@ -85,19 +86,39 @@ function Row({
   accent?: string;
 }) {
   return (
-    <div className="flex items-start justify-between gap-3">
-      <div className="flex items-center gap-2 text-blue-300/60 flex-shrink-0">
-        {icon}
+    <div className="flex items-start justify-between gap-4 border-b border-slate-100 py-3 last:border-0">
+      <div className="flex shrink-0 items-center gap-2 text-slate-500">
+        {icon && <span className="text-slate-400">{icon}</span>}
         <span className="text-xs">{label}</span>
       </div>
+
       <div
-        className={`text-right text-xs sm:text-sm ${
-          mono ? "font-mono break-all" : ""
-        } ${accent || "text-white"}`}
+        className={`max-w-[60%] text-right text-xs font-medium ${
+          mono ? "break-all font-mono text-[11px]" : ""
+        } ${accent || "text-slate-900"}`}
       >
         {value || "—"}
       </div>
     </div>
+  );
+}
+
+function SectionCard({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section>
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+        {title}
+      </h3>
+      <div className="rounded-xl border border-slate-200 bg-white px-4">
+        {children}
+      </div>
+    </section>
   );
 }
 
@@ -110,7 +131,6 @@ export function SupplierDetailDrawer({
   isWorking,
   onNotify,
 }: Props) {
-  // Local toast — shows inside the modal
   const [drawerAlert, setDrawerAlert] = useState<{
     type: "success" | "error" | "info";
     message: string;
@@ -121,7 +141,6 @@ export function SupplierDetailDrawer({
     message: string
   ) => {
     setDrawerAlert({ type, message });
-    // Also bubble up to the parent page so it can display its own toast
     onNotify?.(type, message);
     setTimeout(() => setDrawerAlert(null), 5000);
   };
@@ -134,10 +153,9 @@ export function SupplierDetailDrawer({
 
   const handleApproveClick = async () => {
     if (!supplier.businessId) return;
+
     try {
       await onApprove(supplier.businessId);
-      // Parent's handleApprove already updates state and calls closeDrawer
-      // so on success this drawer will unmount — no local alert needed
     } catch (err) {
       console.error(err);
       showDrawerAlert("error", "Failed to approve supplier.");
@@ -146,6 +164,7 @@ export function SupplierDetailDrawer({
 
   const handleRejectClick = async () => {
     if (!supplier.businessId) return;
+
     try {
       await onReject(supplier.businessId);
     } catch (err) {
@@ -158,77 +177,84 @@ export function SupplierDetailDrawer({
     <>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/70 backdrop-blur-sm z-40"
+        className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
 
-      {/* Centered Modal */}
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 pointer-events-none">
+      {/* Drawer modal */}
+      <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
         <div
-          className="relative w-full max-w-2xl max-h-[90vh] bg-gradient-to-b from-blue-950 to-indigo-950 border border-white/15 rounded-2xl shadow-2xl flex flex-col pointer-events-auto"
+          className="pointer-events-auto relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
-          <div className="flex-shrink-0 border-b border-white/10 px-5 sm:px-6 py-4 flex items-center justify-between">
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-white px-5 py-4 sm:px-6">
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-bold text-white truncate">
+              <h2 className="truncate text-base font-semibold text-slate-900">
                 {supplier.companyName || supplier.fullName}
               </h2>
-              <p className="text-xs text-blue-300/60">
-                {supplier.status ? supplier.status.replace(/_/g, " ") : "—"}
+              <p className="mt-1 text-xs text-slate-500">
+                {supplier.status
+                  ? supplier.status.replace(/_/g, " ")
+                  : "—"}
               </p>
             </div>
+
             <button
               onClick={onClose}
-              className="text-white/60 hover:text-white p-2 rounded-lg hover:bg-white/10 transition-colors flex-shrink-0"
+              className="ml-4 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
               aria-label="Close"
             >
-              <X className="h-5 w-5" />
+              <XMarkIcon className="h-5 w-5" />
             </button>
           </div>
 
           {/* Body */}
-          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
-            {/* Drawer-local alert */}
+          <div className="flex-1 space-y-6 overflow-y-auto bg-slate-50/70 p-5 sm:p-6">
+            {/* Drawer alert */}
             {drawerAlert && (
               <div
-                className={`p-3 rounded-xl flex items-center gap-3 ${
+                className={`flex items-center gap-3 rounded-lg border p-3 ${
                   drawerAlert.type === "success"
-                    ? "bg-green-500/20 border border-green-400/30 text-green-400"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                     : drawerAlert.type === "info"
-                    ? "bg-blue-500/20 border border-blue-400/30 text-blue-400"
-                    : "bg-red-500/20 border border-red-400/30 text-red-400"
+                    ? "border-slate-200 bg-slate-100 text-slate-700"
+                    : "border-rose-200 bg-rose-50 text-rose-700"
                 }`}
               >
                 {drawerAlert.type === "success" ? (
-                  <CheckCircle className="h-5 w-5 flex-shrink-0" />
+                  <CheckCircleIcon className="h-5 w-5 shrink-0" />
                 ) : (
-                  <TriangleAlert className="h-5 w-5 flex-shrink-0" />
+                  <ExclamationTriangleIcon className="h-5 w-5 shrink-0" />
                 )}
-                <span className="text-sm flex-1">{drawerAlert.message}</span>
+
+                <span className="flex-1 text-xs font-medium">
+                  {drawerAlert.message}
+                </span>
+
                 <button
                   onClick={() => setDrawerAlert(null)}
-                  className="text-white/50 hover:text-white transition-colors flex-shrink-0"
+                  className="rounded p-1 opacity-60 transition-opacity hover:opacity-100"
                   aria-label="Dismiss"
                 >
-                  <X className="h-4 w-4" />
+                  <XMarkIcon className="h-4 w-4" />
                 </button>
               </div>
             )}
 
-            {/* Action buttons */}
+            {/* Approval actions */}
             {isActionable && supplier.businessId && (
-              <div className="flex gap-3">
+              <div className="flex flex-col gap-3 sm:flex-row">
                 <button
                   onClick={handleApproveClick}
                   disabled={isWorking}
-                  className="flex-1 py-3 rounded-xl bg-green-600/60 hover:bg-green-600/80 text-white font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isWorking ? (
                     <svg
-                      className="animate-spin h-4 w-4"
-                      fill="none"
+                      className="h-4 w-4 animate-spin"
                       viewBox="0 0 24 24"
+                      fill="none"
                     >
                       <circle
                         className="opacity-25"
@@ -245,152 +271,141 @@ export function SupplierDetailDrawer({
                       />
                     </svg>
                   ) : (
-                    <CheckCircle className="h-4 w-4" />
+                    <CheckCircleIcon className="h-4 w-4" />
                   )}
-                  Approve
+                  Approve Supplier
                 </button>
+
                 <button
                   onClick={handleRejectClick}
                   disabled={isWorking}
-                  className="flex-1 py-3 rounded-xl bg-red-600/40 hover:bg-red-600/60 text-red-100 font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-rose-200 bg-white px-4 py-2.5 text-sm font-medium text-rose-700 transition-colors hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <XCircle className="h-4 w-4" />
-                  Reject
+                  <XCircleIcon className="h-4 w-4" />
+                  Reject Supplier
                 </button>
               </div>
             )}
 
-            {/* Business info */}
-            <section>
-              <h3 className="text-xs font-bold text-blue-300/60 uppercase tracking-wider mb-3">
-                Business
-              </h3>
-              <div className="bg-white/5 border border-white/10 rounded-xl p-4 space-y-3 text-sm">
-                <Row
-                  icon={<Building className="h-4 w-4" />}
-                  label="Company"
-                  value={supplier.companyName}
-                />
-                <Row label="Type" value={supplier.companyType} />
-                <Row
-                  icon={<Mail className="h-4 w-4" />}
-                  label="Email"
-                  value={supplier.email}
-                />
-                <Row
-                  icon={<Phone className="h-4 w-4" />}
-                  label="Phone"
-                  value={supplier.phone}
-                />
-                <Row
-                  label="Plan"
-                  value={
-                    supplier.planName && supplier.billingCycle
-                      ? `${supplier.planName} • ${supplier.billingCycle}`
-                      : supplier.planName
-                  }
-                />
-              </div>
-            </section>
+            {/* Business details */}
+            <SectionCard title="Business Details">
+              <Row
+                icon={<BuildingOfficeIcon className="h-4 w-4" />}
+                label="Company"
+                value={supplier.companyName}
+              />
+              <Row label="Type" value={supplier.companyType} />
+              <Row
+                icon={<EnvelopeIcon className="h-4 w-4" />}
+                label="Email"
+                value={supplier.email}
+              />
+              <Row
+                icon={<PhoneIcon className="h-4 w-4" />}
+                label="Phone"
+                value={supplier.phone}
+              />
+              <Row
+                label="Plan"
+                value={
+                  supplier.planName && supplier.billingCycle
+                    ? `${supplier.planName} • ${supplier.billingCycle}`
+                    : supplier.planName
+                }
+              />
+            </SectionCard>
 
-            {/* Account info */}
-            <section>
-              <h3 className="text-xs font-bold text-blue-300/60 uppercase tracking-wider mb-3">
-                Account
-              </h3>
-              <div className="bg-white/5 border border-white/10 rounded-xl p-4 space-y-3 text-sm">
-                <Row label="Supplier ID" value={supplier.id} mono />
-                <Row label="Business ID" value={supplier.businessId} mono />
-                <Row
-                  label="Verified"
-                  value={supplier.isVerified ? "Yes" : "No"}
-                  accent={supplier.isVerified ? "text-cyan-400" : undefined}
-                />
-                <Row
-                  label="Active"
-                  value={supplier.isActive ? "Yes" : "No"}
-                  accent={supplier.isActive ? "text-green-400" : "text-red-400"}
-                />
-                <Row
-                  icon={<Calendar className="h-4 w-4" />}
-                  label="Registered"
-                  value={formatDate(supplier.createdAt)}
-                />
-                <Row
-                  label="Last login"
-                  value={formatDate(supplier.lastLogin)}
-                />
-              </div>
-            </section>
+            {/* Account information */}
+            <SectionCard title="Account Information">
+              <Row label="Supplier ID" value={supplier.id} mono />
+              <Row label="Business ID" value={supplier.businessId} mono />
+              <Row
+                label="Verified"
+                value={supplier.isVerified ? "Yes" : "No"}
+                accent={
+                  supplier.isVerified
+                    ? "text-emerald-700"
+                    : "text-slate-500"
+                }
+              />
+              <Row
+                label="Active"
+                value={supplier.isActive ? "Yes" : "No"}
+                accent={
+                  supplier.isActive
+                    ? "text-emerald-700"
+                    : "text-rose-700"
+                }
+              />
+              <Row
+                icon={<CalendarIcon className="h-4 w-4" />}
+                label="Registered"
+                value={formatDate(supplier.createdAt)}
+              />
+              <Row
+                label="Last login"
+                value={formatDate(supplier.lastLogin)}
+              />
+            </SectionCard>
 
-            {/* Onboarding status */}
-            <section>
-              <h3 className="text-xs font-bold text-blue-300/60 uppercase tracking-wider mb-3">
-                Onboarding
-              </h3>
-              <div className="bg-white/5 border border-white/10 rounded-xl p-4 space-y-3 text-sm">
-                <Row label="Step" value={supplier.onboardingStep || "—"} />
-                <Row
-                  label="Completed"
-                  value={supplier.onboardingCompleted ? "Yes" : "No"}
-                />
-                <Row
-                  label="Business created"
-                  value={formatDate(supplier.businessCreatedAt)}
-                />
-                <Row
-                  label="Last updated"
-                  value={formatDate(supplier.businessUpdatedAt)}
-                />
-              </div>
-            </section>
+            {/* Onboarding */}
+            <SectionCard title="Onboarding Progress">
+              <Row label="Step" value={supplier.onboardingStep} />
+              <Row
+                label="Completed"
+                value={supplier.onboardingCompleted ? "Yes" : "No"}
+                accent={
+                  supplier.onboardingCompleted
+                    ? "text-emerald-700"
+                    : "text-amber-700"
+                }
+              />
+              <Row
+                label="Business created"
+                value={formatDate(supplier.businessCreatedAt)}
+              />
+              <Row
+                label="Last updated"
+                value={formatDate(supplier.businessUpdatedAt)}
+              />
+            </SectionCard>
 
             {/* Payment */}
-            <section>
-              <h3 className="text-xs font-bold text-blue-300/60 uppercase tracking-wider mb-3">
-                Payment
-              </h3>
-              <div className="bg-white/5 border border-white/10 rounded-xl p-4 space-y-3 text-sm">
-                <Row
-                  icon={<CreditCard className="h-4 w-4" />}
-                  label="Status"
-                  value={supplier.paymentStatus}
-                  accent={
-                    supplier.paymentStatus === "SUCCESS"
-                      ? "text-green-400"
-                      : supplier.paymentStatus === "PENDING"
-                      ? "text-yellow-400"
-                      : undefined
-                  }
-                />
-                <Row
-                  label="Reference"
-                  value={supplier.paymentReference}
-                  mono
-                />
-                <Row
-                  label="Paid at"
-                  value={formatDate(supplier.paymentCompletedAt)}
-                />
-              </div>
-            </section>
+            <SectionCard title="Payment History">
+              <Row
+                icon={<CreditCardIcon className="h-4 w-4" />}
+                label="Status"
+                value={supplier.paymentStatus}
+                accent={
+                  supplier.paymentStatus === "SUCCESS"
+                    ? "text-emerald-700"
+                    : supplier.paymentStatus === "PENDING"
+                    ? "text-amber-700"
+                    : "text-slate-600"
+                }
+              />
+              <Row
+                label="Reference"
+                value={supplier.paymentReference}
+                mono
+              />
+              <Row
+                label="Paid at"
+                value={formatDate(supplier.paymentCompletedAt)}
+              />
+            </SectionCard>
 
             {/* Subscription */}
-            <section>
-              <h3 className="text-xs font-bold text-blue-300/60 uppercase tracking-wider mb-3">
-                Subscription
-              </h3>
-              <div className="bg-white/5 border border-white/10 rounded-xl p-4 space-y-3 text-sm">
-                <Row
-                  label="Start"
-                  value={formatDate(supplier.subscriptionStartDate)}
-                />
-                <Row
-                  label="End"
-                  value={formatDate(supplier.subscriptionEndDate)}
-                />
-              </div>
-            </section>
+            <SectionCard title="Subscription">
+              <Row
+                label="Start"
+                value={formatDate(supplier.subscriptionStartDate)}
+              />
+              <Row
+                label="End"
+                value={formatDate(supplier.subscriptionEndDate)}
+              />
+            </SectionCard>
           </div>
         </div>
       </div>
