@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     const token = authHeader.substring(7); // Remove "Bearer " prefix
     console.log("Token provided:", token.substring(0, 20) + "...");
 
-    const backendUrl = "https://75e6-82-36-98-104.ngrok-free.app/aservice/api/v1/auth/super-admin/salons/all";
+    const backendUrl = `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/aservice/api/v1/auth/super-admin/salons/all`;
     console.log("Calling backend:", backendUrl);
 
     const response = await fetch(backendUrl, {

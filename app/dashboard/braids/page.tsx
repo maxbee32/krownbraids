@@ -48,7 +48,28 @@ const emptyForm = {
   tags: "",
 };
 
-function getGenerationCount(item: any): number {
+interface BraidResponse {
+  active?: boolean | string | number;
+  coverImage?: string;
+  createdAt?: string;
+  createdDate?: string;
+  description?: string;
+  generatedCount?: number | string;
+  generationCount?: number | string;
+  generation_count?: number | string;
+  hairCollectionId?: number | string;
+  id?: number | string;
+  image?: string;
+  imageUrl?: string;
+  images?: string[];
+  name?: string;
+  styleCategory?: string;
+  tags?: string[];
+  totalGenerations?: number | string;
+  usageCount?: number | string;
+}
+
+function getGenerationCount(item: BraidResponse): number {
   const value =
     item?.generationCount ??
     item?.generatedCount ??
@@ -62,7 +83,7 @@ function getGenerationCount(item: any): number {
   return Number.isFinite(count) && count >= 0 ? count : 0;
 }
 
-function normalizeBraid(item: any): Braid {
+function normalizeBraid(item: BraidResponse): Braid {
   const imageList = Array.isArray(item?.images)
     ? item.images
     : [];
@@ -101,14 +122,17 @@ function normalizeBraid(item: any): Braid {
   };
 }
 
-function extractList(data: any): any[] {
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data?.data)) return data.data;
-  if (Array.isArray(data?.content)) return data.content;
-  if (Array.isArray(data?.items)) return data.items;
-  if (Array.isArray(data?.data?.content)) return data.data.content;
+type BraidCollection = BraidResponse[] | {
+  data?: BraidResponse[] | { content?: BraidResponse[] };
+  content?: BraidResponse[];
+  items?: BraidResponse[];
+};
 
-  return [];
+function extractList(payload: BraidCollection | null): BraidResponse[] {
+  if (Array.isArray(payload)) return payload;
+  const data = payload?.data;
+  if (Array.isArray(data)) return data;
+  return payload?.content ?? payload?.items ?? data?.content ?? [];
 }
 
 export default function BraidsPage() {
@@ -213,8 +237,8 @@ export default function BraidsPage() {
       return;
     }
 
-    fetchBraids();
-
+    const pending = window.setTimeout(fetchBraids, 0);
+    return () => window.clearTimeout(pending);
   }, [router, fetchBraids]);
 
   const stats = useMemo(() => {

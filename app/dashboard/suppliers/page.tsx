@@ -373,9 +373,12 @@ export default function SuppliersPage() {
   useEffect(() => {
     const controller = new AbortController();
 
-    fetchSuppliers(controller.signal);
+    const pending = window.setTimeout(() => fetchSuppliers(controller.signal), 0);
 
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(pending);
+      controller.abort();
+    };
   }, [fetchSuppliers]);
 
   const handleRefresh = () => {

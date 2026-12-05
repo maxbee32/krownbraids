@@ -1,6 +1,8 @@
 
 "use client";
 
+import Link from "next/link";
+
 import { useState } from "react";
 import DashboardLayout from "../../components/DashboardLayout";
 
@@ -912,12 +914,12 @@ export default function SettingsPage() {
                               </p>
                             </div>
                           </div>
-                          <a
+                          <Link
                             href="/dashboard/admins"
                             className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
                           >
                             Manage admins
-                          </a>
+                          </Link>
                         </div>
                       </div>
                     </section>

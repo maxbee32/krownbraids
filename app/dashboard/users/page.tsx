@@ -181,17 +181,20 @@ export default function UsersPage() {
   };
 
   useEffect(() => {
-    const token = localStorage.getItem("adminToken");
+    const pending = window.setTimeout(() => {
+      const token = localStorage.getItem("adminToken");
 
-    if (!token) {
-      router.push("/");
-      return;
-    }
+      if (!token) {
+        router.push("/");
+        return;
+      }
 
-    fetchUsers();
-    setLoading(false);
+      fetchUsers();
+      setLoading(false);
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, 0);
+    return () => window.clearTimeout(pending);
   }, [router]);
 
   // ─── Add user ───

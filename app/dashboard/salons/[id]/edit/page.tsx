@@ -322,9 +322,12 @@ export default function EditSalonPage() {
   useEffect(() => {
     const controller = new AbortController();
 
-    fetchSalon(controller.signal);
+    const pending = window.setTimeout(() => fetchSalon(controller.signal), 0);
 
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(pending);
+      controller.abort();
+    };
   }, [fetchSalon]);
 
   useEffect(() => {
@@ -859,7 +862,7 @@ export default function EditSalonPage() {
                   <InformationCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
                   <p className="text-xs leading-5 text-blue-700">
                     Ensure the address is accurate so customers can
-                    identify the salon's business location.
+                    identify the salon&apos;s business location.
                   </p>
                 </div>
               </div>
@@ -953,7 +956,7 @@ export default function EditSalonPage() {
               <p className="mt-1 text-xs leading-5 text-slate-500">
                 Review all changes carefully. Updated information will
                 be submitted to the system and associated with this
-                salon's profile.
+                salon&apos;s profile.
               </p>
             </div>
           </div>

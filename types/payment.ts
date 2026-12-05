@@ -26,8 +26,9 @@ export interface Transaction {
   business: string;
   businessType: BusinessType;
   grossAmount: number;
-  commission: number;
-  netAmount: number;
+  commission: number | null;
+  netAmount: number | null;
+  currency?: string;
   date: string;
   status: PaymentStatus;
   paymentMethod: string;

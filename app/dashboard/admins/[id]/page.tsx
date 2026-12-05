@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent, ElementType, ReactNode } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import DashboardLayout from "../../../../components/DashboardLayout";
+import DashboardLayout from "../../../components/DashboardLayout";
 
 import {
   ArrowLeftIcon,
@@ -383,7 +383,8 @@ export default function AdminDetailsPage() {
   }, [adminId]);
 
   useEffect(() => {
-    loadAdmin();
+    const pending = window.setTimeout(loadAdmin, 0);
+    return () => window.clearTimeout(pending);
   }, [loadAdmin]);
 
   const handleEdit = () => {

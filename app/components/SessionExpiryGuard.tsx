@@ -7,7 +7,6 @@ const WARNING_BEFORE_EXPIRY = 60; // seconds
 export default function SessionExpiryGuard() {
   const [showWarning, setShowWarning] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(60);
-  const [refreshing, setRefreshing] = useState(false);
 
   const logoutStarted = useRef(false);
 
@@ -61,63 +60,7 @@ export default function SessionExpiryGuard() {
     }
   }, []);
 
-  // Refresh the access token
-  const staySignedIn = async () => {
-    if (refreshing) return;
-
-    setRefreshing(true);
-
-    try {
-      const refreshToken = localStorage.getItem("adminRefreshToken");
-
-      if (!refreshToken) {
-        throw new Error("No refresh token found");
-      }
-
-      const response = await fetch("/api/auth/refresh", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ refreshToken }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Session refresh failed");
-      }
-
-      const data = await response.json();
-
-      if (!data.accessToken) {
-        throw new Error("Refresh response did not contain accessToken");
-      }
-
-      localStorage.setItem("adminToken", data.accessToken);
-
-      // Support refresh-token rotation
-      if (data.refreshToken) {
-        localStorage.setItem("adminRefreshToken", data.refreshToken);
-      }
-
-      const newExpiry = getTokenExpiry(data.accessToken);
-
-      if (!newExpiry || newExpiry <= Date.now()) {
-        throw new Error("The refreshed access token is invalid or expired");
-      }
-
-      setShowWarning(false);
-      setSecondsLeft(WARNING_BEFORE_EXPIRY);
-      logoutStarted.current = false;
-    } catch (error) {
-      console.error("Could not refresh session:", error);
-      await logout();
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
   useEffect(() => {
-    let interval: ReturnType<typeof setInterval>;
 
     const checkSession = () => {
       const token = localStorage.getItem("adminToken");
@@ -154,7 +97,7 @@ export default function SessionExpiryGuard() {
 
     checkSession();
 
-    interval = setInterval(checkSession, 1000);
+    const interval = setInterval(checkSession, 1000);
 
     return () => clearInterval(interval);
   }, [getTokenExpiry, logout]);
@@ -211,7 +154,7 @@ export default function SessionExpiryGuard() {
             className="mt-2 text-sm leading-6 text-slate-500"
           >
             For security reasons, your admin session will expire soon.
-            Would you like to continue working?
+            Sign in again to continue working.
           </p>
         </div>
 
@@ -241,7 +184,7 @@ export default function SessionExpiryGuard() {
             <button
               type="button"
               onClick={() => void logout()}
-              disabled={refreshing}
+
               className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Sign out
@@ -249,37 +192,11 @@ export default function SessionExpiryGuard() {
 
             <button
               type="button"
-              onClick={staySignedIn}
-              disabled={refreshing}
+              onClick={() => void logout()}
+
               className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-blue-600/20 transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {refreshing ? (
-                <>
-                  <svg
-                    className="h-4 w-4 animate-spin"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    />
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                    />
-                  </svg>
-                  Refreshing...
-                </>
-              ) : (
-                "Stay signed in"
-              )}
+              Sign in again
             </button>
           </div>
         </div>

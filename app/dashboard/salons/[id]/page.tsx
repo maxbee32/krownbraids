@@ -48,6 +48,41 @@ interface Salon {
 
 type AlertType = "success" | "error" | "info";
 
+const SectionCard = ({
+  title,
+  icon,
+  children,
+}: {
+  title: string;
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) => (
+  <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+    <h3 className="mb-5 flex items-center gap-2 text-sm font-semibold text-slate-900">
+      <span className="text-indigo-600">{icon}</span>
+      {title}
+    </h3>
+    {children}
+  </section>
+);
+
+const InfoRow = ({
+  label,
+  value,
+}: {
+  label: string;
+  value?: string | number | null;
+}) => (
+  <div>
+    <dt className="text-xs font-medium uppercase tracking-wider text-slate-400">
+      {label}
+    </dt>
+    <dd className="mt-1 break-words text-sm text-slate-800">
+      {value || "N/A"}
+    </dd>
+  </div>
+);
+
 export default function SalonDetailPage() {
   const router = useRouter();
   const params = useParams();
@@ -193,7 +228,8 @@ export default function SalonDetailPage() {
       return;
     }
 
-    fetchSalon();
+    const pending = window.setTimeout(fetchSalon, 0);
+    return () => window.clearTimeout(pending);
   }, [salonId, router]);
 
   const getStatusBadge = (status: string) => {
@@ -246,40 +282,9 @@ export default function SalonDetailPage() {
     }
   };
 
-  const InfoRow = ({
-    label,
-    value,
-  }: {
-    label: string;
-    value?: string | number | null;
-  }) => (
-    <div>
-      <dt className="text-xs font-medium uppercase tracking-wider text-slate-400">
-        {label}
-      </dt>
-      <dd className="mt-1 break-words text-sm text-slate-800">
-        {value || "N/A"}
-      </dd>
-    </div>
-  );
 
-  const SectionCard = ({
-    title,
-    icon,
-    children,
-  }: {
-    title: string;
-    icon: React.ReactNode;
-    children: React.ReactNode;
-  }) => (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-      <h3 className="mb-5 flex items-center gap-2 text-sm font-semibold text-slate-900">
-        <span className="text-indigo-600">{icon}</span>
-        {title}
-      </h3>
-      {children}
-    </section>
-  );
+
+
 
   if (loading) {
     return (

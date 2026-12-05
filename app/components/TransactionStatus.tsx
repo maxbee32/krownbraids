@@ -6,7 +6,7 @@ import {
   ArrowsRightLeftIcon,
 } from "@heroicons/react/24/outline";
 
-import type { PaymentStatus } from "../types/payment";
+import type { PaymentStatus } from "../../types/payment";
 
 interface Props {
   status: PaymentStatus;

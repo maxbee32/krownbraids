@@ -1,0 +1,17 @@
+.git
+.github
+.next
+node_modules
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+coverage
+npm-debug.log*
+Dockerfile
+.dockerignore
+.vscode
+.idea

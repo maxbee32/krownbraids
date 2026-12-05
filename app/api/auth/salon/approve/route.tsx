@@ -21,7 +21,7 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    const backendUrl = `https://75e6-82-36-98-104.ngrok-free.app/aservice/api/v1/auth/super-admin/salons/${salonId}/approve`;
+    const backendUrl = `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/aservice/api/v1/auth/super-admin/salons/${salonId}/approve`;
 
     const response = await fetch(backendUrl, {
       method: "PUT",

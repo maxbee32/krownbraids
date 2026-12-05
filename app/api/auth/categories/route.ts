@@ -1,8 +1,9 @@
+import type { UpstreamErrorFields } from "@/types/upstream-error";
 
 import { NextResponse } from "next/server";
 
 const BACKEND_URL =
-  "https://75e6-82-36-98-104.ngrok-free.app/aservice/api/v1/auth/categories";
+  `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/aservice/api/v1/auth/categories`;
 
 
 // ==========================================
@@ -50,7 +51,7 @@ export async function GET(request: Request) {
       rawResponse
     );
 
-    let data: any;
+    let data: UpstreamErrorFields | null;
 
     try {
       data = rawResponse
@@ -156,7 +157,7 @@ export async function POST(request: Request) {
       rawResponse
     );
 
-    let data: any;
+    let data: UpstreamErrorFields | null;
 
     try {
       data = rawResponse

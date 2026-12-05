@@ -1,8 +1,9 @@
+import type { UpstreamErrorFields } from "@/types/upstream-error";
 // app/api/auth/categories/[id]/activate/route.ts
 import { NextResponse } from "next/server";
 
 const BACKEND_URL =
-  "https://75e6-82-36-98-104.ngrok-free.app/aservice/api/v1/auth/categories";
+  `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/aservice/api/v1/auth/categories`;
 
 // ==========================================
 // ACTIVATE CATEGORY
@@ -46,7 +47,7 @@ export async function PATCH(
     const text = await response.text();
     console.log("Spring Boot response:", text);
 
-    let data: any;
+    let data: UpstreamErrorFields | null;
 
     try {
       data = text ? JSON.parse(text) : {};

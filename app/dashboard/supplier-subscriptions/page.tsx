@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   MagnifyingGlassIcon,
@@ -192,7 +192,7 @@ export default function SupplierPlansPage() {
   };
 
   // ─── Fetch plans ───
-  const fetchPlans = async () => {
+  const fetchPlans = useCallback(async () => {
     try {
       setLoading(true);
       setFetchError(null);
@@ -231,7 +231,7 @@ export default function SupplierPlansPage() {
       const plansData = Array.isArray(data) ? data : data.data || [];
 
       setPlans(
-        plansData.map((p: any) => ({
+        plansData.map((p: Omit<SupplierPlan, "active"> & { active?: boolean | string; isActive?: boolean }) => ({
           ...p,
           active:
             p.active === true ||
@@ -245,7 +245,7 @@ export default function SupplierPlansPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [router]);
 
   useEffect(() => {
     const token = localStorage.getItem("adminToken");
@@ -255,10 +255,9 @@ export default function SupplierPlansPage() {
       return;
     }
 
-    fetchPlans();
-
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router]);
+    const pending = window.setTimeout(fetchPlans, 0);
+    return () => window.clearTimeout(pending);
+  }, [router, fetchPlans]);
 
   // ─── Modal open / close ───
   const openAddModal = () => {

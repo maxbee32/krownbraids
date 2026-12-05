@@ -6,7 +6,8 @@ import { formatMoney } from "../../utils/paymentFormatters";
 
 interface Props {
   title: string;
-  amount: number;
+  amount: number | null;
+  currency?: string;
   description: string;
   icon: ElementType;
   iconStyle: string;
@@ -16,6 +17,7 @@ interface Props {
 export default function PaymentSummaryCard({
   title,
   amount,
+  currency,
   description,
   icon: Icon,
   iconStyle,
@@ -30,7 +32,7 @@ export default function PaymentSummaryCard({
           </p>
 
           <h3 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
-            {formatMoney(amount)}
+            {formatMoney(amount, currency)}
           </h3>
 
           <p className="mt-2 text-xs text-slate-400">

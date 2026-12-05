@@ -198,6 +198,45 @@ const getAlertStyles = (type: AlertType) => {
 
 // ─── Component ───────────────────────────────────────────
 
+const CustomerAvatar = ({
+  customer,
+  size = "md",
+}: {
+  customer: Customer;
+  size?: "sm" | "md" | "lg";
+}) => {
+  const sizes = {
+    sm: "h-9 w-9 text-xs",
+    md: "h-11 w-11 text-sm",
+    lg: "h-14 w-14 text-lg",
+  };
+
+  return (
+    <div
+      className={`flex shrink-0 items-center justify-center rounded-xl bg-indigo-50 font-semibold text-indigo-600 ${sizes[size]}`}
+    >
+      {customer.avatar || getInitials(customer.name)}
+    </div>
+  );
+};
+
+const StatusBadge = ({ status }: { status: CustomerStatus }) => (
+  <span
+    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusStyles[status]}`}
+  >
+    <span
+      className={`h-1.5 w-1.5 rounded-full ${
+        status === "Active"
+          ? "bg-[#1B5C3B]"
+          : status === "New"
+            ? "bg-indigo-600"
+            : "bg-[#7E1D13]"
+      }`}
+    />
+    {status}
+  </span>
+);
+
 export default function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -217,14 +256,17 @@ export default function CustomersPage() {
   // ─── Authentication ──────────────────────────────────
 
   useEffect(() => {
-    const token = localStorage.getItem("adminToken");
+    const pending = window.setTimeout(() => {
+      const token = localStorage.getItem("adminToken");
 
-    if (!token) {
-      window.location.replace("/");
-      return;
-    }
+      if (!token) {
+        window.location.replace("/");
+        return;
+      }
 
-    setLoading(false);
+      setLoading(false);
+    }, 0);
+    return () => window.clearTimeout(pending);
   }, []);
 
   // ─── Notifications ───────────────────────────────────
@@ -339,46 +381,11 @@ export default function CustomersPage() {
 
   // ─── Shared Customer Avatar ─────────────────────────
 
-  const CustomerAvatar = ({
-    customer,
-    size = "md",
-  }: {
-    customer: Customer;
-    size?: "sm" | "md" | "lg";
-  }) => {
-    const sizes = {
-      sm: "h-9 w-9 text-xs",
-      md: "h-11 w-11 text-sm",
-      lg: "h-14 w-14 text-lg",
-    };
 
-    return (
-      <div
-        className={`flex shrink-0 items-center justify-center rounded-xl bg-indigo-50 font-semibold text-indigo-600 ${sizes[size]}`}
-      >
-        {customer.avatar || getInitials(customer.name)}
-      </div>
-    );
-  };
 
   // ─── Status Badge ───────────────────────────────────
 
-  const StatusBadge = ({ status }: { status: CustomerStatus }) => (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusStyles[status]}`}
-    >
-      <span
-        className={`h-1.5 w-1.5 rounded-full ${
-          status === "Active"
-            ? "bg-[#1B5C3B]"
-            : status === "New"
-              ? "bg-indigo-600"
-              : "bg-[#7E1D13]"
-        }`}
-      />
-      {status}
-    </span>
-  );
+
 
   // ─── Customer Actions ───────────────────────────────
 
@@ -866,7 +873,7 @@ export default function CustomersPage() {
                 </h3>
 
                 <p className="mt-1 max-w-sm text-[13px] text-[#8C8580]">
-                  We couldn't find any customers matching your current search
+                  We couldn&apos;t find any customers matching your current search
                   or filters.
                 </p>
 

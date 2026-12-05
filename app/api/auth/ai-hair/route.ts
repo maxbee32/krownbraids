@@ -1,8 +1,9 @@
+import type { UpstreamErrorFields } from "@/types/upstream-error";
 
 import { NextResponse } from "next/server";
 
 const BACKEND_URL =
-  "https://75e6-82-36-98-104.ngrok-free.app/aservice/api/v1/auth/hair-collections";
+  `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/aservice/api/v1/auth/hair-collections`;
 
 // ==========================================
 // GET ALL HAIR COLLECTIONS
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
 
     console.log("Spring Boot response:", rawResponse);
 
-    let data: any;
+    let data: UpstreamErrorFields | null;
 
     try {
       data = rawResponse ? JSON.parse(rawResponse) : [];
@@ -191,7 +192,7 @@ export async function POST(request: Request) {
 
     console.log("Spring Boot response:", rawResponse);
 
-    let responseData: any;
+    let responseData: UpstreamErrorFields | null;
 
     try {
       responseData = rawResponse

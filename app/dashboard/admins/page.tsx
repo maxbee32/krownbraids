@@ -131,7 +131,8 @@ export default function AdminManagementPage() {
   }, []);
 
   useEffect(() => {
-    fetchAdmins();
+    const pending = window.setTimeout(fetchAdmins, 0);
+    return () => window.clearTimeout(pending);
   }, [fetchAdmins]);
 
   const filteredAdmins = useMemo(() => {

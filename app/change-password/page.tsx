@@ -1,6 +1,6 @@
 // app/change-password/page.tsx
 "use client";
-import { useState, useEffect, useId } from "react";
+import { useSyncExternalStore, useState, useEffect, useId } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -13,6 +13,10 @@ import {
   ArrowRightOnRectangleIcon,
 } from "@heroicons/react/24/outline";
 import ScatterField from "../components/ScatterField";
+
+const subscribeToHydration = () => () => {};
+const hydrated = () => true;
+const serverHydrated = () => false;
 
 export default function ChangePasswordPage() {
   const router = useRouter();
@@ -27,11 +31,8 @@ export default function ChangePasswordPage() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [alert, setAlert] = useState<{ type: "success" | "error" | "info"; message: string } | null>(null);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(subscribeToHydration, hydrated, serverHydrated);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     const checkAuth = () => {
@@ -185,10 +186,7 @@ export default function ChangePasswordPage() {
     router.push("/");
   };
 
-  const AlertPortal = () => {
-    if (!mounted || !alert) return null;
-
-    return createPortal(
+  const alertPortal = mounted && alert ? createPortal(
       <div className="fixed top-5 left-1/2 z-[9999] w-[90%] -translate-x-1/2 sm:w-auto sm:min-w-[320px]">
         <div
           className={`flex items-start gap-3 rounded-lg border p-3.5 shadow-lg ${
@@ -210,8 +208,7 @@ export default function ChangePasswordPage() {
         </div>
       </div>,
       document.body
-    );
-  };
+    ) : null;
 
   if (isLoadingAuth) {
     return (
@@ -233,7 +230,7 @@ export default function ChangePasswordPage() {
 
   return (
     <>
-      <AlertPortal />
+      {alertPortal}
 
       <main className="relative grid min-h-dvh w-full grid-rows-[auto_1fr] bg-[#F6F3EE] font-[family-name:var(--font-sora)] lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:grid-rows-1">
         <ScatterField />

@@ -331,7 +331,8 @@ export default function SalonsPage() {
       return;
     }
 
-    fetchSalons();
+    const pending = window.setTimeout(fetchSalons, 0);
+    return () => window.clearTimeout(pending);
   }, [router]);
 
   // Filter salons

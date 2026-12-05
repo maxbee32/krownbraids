@@ -1,7 +1,7 @@
 // app/dashboard/subscriptions/page.tsx
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   MagnifyingGlassIcon,
@@ -93,6 +93,18 @@ const getPlanAccent = (name: string): string => {
   return accents[name.toLowerCase()] || "bg-slate-400";
 };
 
+const normalizePlan = (p: Omit<SalonPlan, "active"> & {
+  active?: boolean | string;
+  isActive?: boolean | string;
+}): SalonPlan => ({
+  ...p,
+  active:
+    p.isActive === true ||
+    p.isActive === "true" ||
+    p.active === true ||
+    p.active === "true",
+});
+
 export default function SalonPlansPage() {
   const router = useRouter();
 
@@ -123,14 +135,7 @@ export default function SalonPlansPage() {
   };
 
   // ─── Helpers ───
-  const normalizePlan = (p: any): SalonPlan => ({
-    ...p,
-    active:
-      p.isActive === true ||
-      p.isActive === "true" ||
-      p.active === true ||
-      p.active === "true",
-  });
+
 
   const buildPayload = () => ({
     name: formData.name,
@@ -174,7 +179,7 @@ export default function SalonPlansPage() {
   };
 
   // ─── Fetch plans ───
-  const fetchPlans = async () => {
+  const fetchPlans = useCallback(async () => {
     try {
       setLoading(true);
       setFetchError(null);
@@ -224,7 +229,7 @@ export default function SalonPlansPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [router]);
 
   useEffect(() => {
     const token = localStorage.getItem("adminToken");
@@ -234,10 +239,9 @@ export default function SalonPlansPage() {
       return;
     }
 
-    fetchPlans();
-
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router]);
+    const pending = window.setTimeout(fetchPlans, 0);
+    return () => window.clearTimeout(pending);
+  }, [router, fetchPlans]);
 
   // ─── Modal open / close ───
   const openAddModal = () => {

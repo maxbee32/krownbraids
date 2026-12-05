@@ -1,13 +1,6 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
-import { Sora } from "next/font/google";
-
-const sora = Sora({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-  variable: "--font-sora",
-  display: "swap",
-});
+import "@fontsource-variable/sora";
 
 export const metadata: Metadata = {
   title: "Sign in | Krownbraids Admin",
@@ -34,7 +27,7 @@ interface RootLayoutProps {
 
 export default function RootLayout({ children }: RootLayoutProps) {
   return (
-    <html lang="en" className={`h-full ${sora.variable}`}>
+    <html lang="en" className="h-full">
       <body className="min-h-dvh h-full antialiased font-[family-name:var(--font-sora)]">
         {children}
       </body>

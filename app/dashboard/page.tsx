@@ -711,7 +711,8 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    fetchDashboardData();
+    const pending = window.setTimeout(fetchDashboardData, 0);
+    return () => window.clearTimeout(pending);
   }, [fetchDashboardData]);
 
   const salonStats = useMemo(() => {

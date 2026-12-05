@@ -258,11 +258,18 @@ function Toggle({
   );
 }
 
+interface AdminProfile {
+  fullName?: string;
+  name?: string;
+  email?: string;
+  phoneNumber?: string;
+}
+
 export default function AdminPage() {
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);
-  const [adminData, setAdminData] = useState<Record<string, any>>({});
+  const [adminData, setAdminData] = useState<AdminProfile>({});
   const [activeTab, setActiveTab] = useState<TabId>("profile");
 
   const [isEditing, setIsEditing] = useState(false);
@@ -299,7 +306,7 @@ export default function AdminPage() {
     window.setTimeout(() => setAlert(null), 5000);
   };
 
-  const applyProfileData = (data: Record<string, any>) => {
+  const applyProfileData = (data: AdminProfile) => {
     setAdminData(data);
 
     const nextForm: AdminForm = {
@@ -351,27 +358,30 @@ export default function AdminPage() {
   };
 
   useEffect(() => {
-    const token = localStorage.getItem("adminToken");
+    const pending = window.setTimeout(() => {
+      const token = localStorage.getItem("adminToken");
 
-    if (!token) {
-      router.push("/");
-      setLoading(false);
-      return;
-    }
-
-    const storedData = localStorage.getItem("adminData");
-
-    if (storedData) {
-      try {
-        applyProfileData(JSON.parse(storedData));
-      } catch (error) {
-        console.error("Error parsing admin data:", error);
+      if (!token) {
+        router.push("/");
+        setLoading(false);
+        return;
       }
-    }
 
-    void fetchProfile();
+      const storedData = localStorage.getItem("adminData");
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      if (storedData) {
+        try {
+          applyProfileData(JSON.parse(storedData));
+        } catch (error) {
+          console.error("Error parsing admin data:", error);
+        }
+      }
+
+      void fetchProfile();
+
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, 0);
+    return () => window.clearTimeout(pending);
   }, [router]);
 
   const validatePassword = (password: string) => {
@@ -1328,7 +1338,7 @@ export default function AdminPage() {
                             Preferences are not yet persistent
                           </p>
                           <p className="mt-1 text-[11px] leading-5 text-blue-800/80">
-                            These controls currently update this page's state
+                            These controls currently update this page&apos;s state
                             only. A preferences API and persistence flow are
                             needed to save and apply them across sessions.
                           </p>

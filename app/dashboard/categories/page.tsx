@@ -2,7 +2,7 @@
 // app/dashboard/categories/page.tsx
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   MagnifyingGlassIcon,
@@ -60,13 +60,13 @@ export default function CategoriesPage() {
   const statusFilters = ["All", "Active", "Inactive"];
 
   // ─── Alert ───
-  const showAlert = (type: "success" | "error", message: string) => {
+  const showAlert = useCallback((type: "success" | "error", message: string) => {
     setAlert({ type, message });
     setTimeout(() => setAlert(null), 5000);
-  };
+  }, []);
 
   // ─── Get all categories ───
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     try {
       const token = localStorage.getItem("adminToken");
 
@@ -103,7 +103,7 @@ export default function CategoriesPage() {
 
       const categoriesData = Array.isArray(data) ? data : data?.data || [];
 
-      const mappedCategories = categoriesData.map((cat: any) => ({
+      const mappedCategories = categoriesData.map((cat: Omit<Category, "active"> & { active?: boolean | string | number }) => ({
         ...cat,
         active:
           cat.active === true ||
@@ -118,7 +118,7 @@ export default function CategoriesPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [router, showAlert]);
 
   // ─── Initial load ───
   useEffect(() => {
@@ -129,10 +129,9 @@ export default function CategoriesPage() {
       return;
     }
 
-    fetchCategories();
-
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router]);
+    const pending = window.setTimeout(fetchCategories, 0);
+    return () => window.clearTimeout(pending);
+  }, [router, fetchCategories]);
 
   // ─── Stats ───
   const stats = {

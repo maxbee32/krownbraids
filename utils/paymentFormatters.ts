@@ -1,8 +1,9 @@
 
-export const formatMoney = (amount: number): string =>
+export const formatMoney = (amount: number | null, currency = "GBP"): string =>
+  amount == null ? "?" :
   new Intl.NumberFormat("en-GB", {
     style: "currency",
-    currency: "GBP",
+    currency,
   }).format(amount);
 
 export const formatDate = (date: string): string =>

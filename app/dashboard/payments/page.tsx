@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import DashboardLayout from "../../components/DashboardLayout";
 
@@ -10,125 +10,79 @@ import {
   CurrencyPoundIcon,
   WalletIcon,
   ClockIcon,
-  BuildingStorefrontIcon,
-  TruckIcon,
 } from "@heroicons/react/24/outline";
 
 import type {
   FinancialPeriod,
-  FinancialSummary,
-  BusinessType,
   Transaction,
 } from "../../../types/payment";
 
-import {
-  MOCK_TRANSACTIONS,
-  MOCK_PAYOUTS,
-} from "../../../data/mockPayments";
 
 import PaymentHeader from "../../components/PaymentHeader";
 import FinancialPeriodFilter from "../../components/FinancialPeriodFilter";
 import PaymentSummaryCard from "../../components/PaymentSummaryCards";
-import BusinessBreakdown from "../../components/BusinessBreakdown";
-import RevenueDistribution from "../../components/RevenueDistribution";
 import FinancialActivity from "../../components/FinancialActivity";
-import CommissionInformation from "../../components/CommissionInformation";
+
+type FinanceRow = {
+  id: string; kind: string; orderNumber: string | null; status: string; currency: string;
+  gross: number; commission: number | null; allocatedToSupplier: number | null;
+  createdAt: string; paidAt: string | null; refundedAt: string | null;
+};
+type FinanceReport = {
+  transactions: FinanceRow[];
+  totalPages: number;
+  totalElements: number;
+  paid: { gross: number | null; commission: number | null; allocatedToSupplier: number | null; count: number };
+  pending: { gross: number | null; commission: number | null; allocatedToSupplier: number | null; count: number };
+};
 
 export default function PaymentsPage() {
   const [period, setPeriod] = useState<FinancialPeriod>("ALL");
 
-  const filteredByPeriod = useMemo(() => {
-    const now = new Date();
-
-    return MOCK_TRANSACTIONS.filter((transaction) => {
-      if (period === "ALL") return true;
-
-      const transactionDate = new Date(transaction.date);
-
-      if (period === "TODAY") {
-        return (
-          transactionDate.toDateString() === now.toDateString()
-        );
-      }
-
-      const cutoff = new Date();
-
-      if (period === "7D") {
-        cutoff.setDate(now.getDate() - 7);
-      }
-
-      if (period === "30D") {
-        cutoff.setDate(now.getDate() - 30);
-      }
-
-      return transactionDate >= cutoff;
-    });
+  const [page, setPage] = useState(0);
+  const dates = useMemo(() => {
+    if (period === "ALL") return "";
+    const start = new Date();
+    start.setDate(start.getDate() - (period === "7D" ? 6 : period === "30D" ? 29 : 0));
+    return `&from=${start.toISOString().slice(0, 10)}`;
   }, [period]);
+  const [currency, setCurrency] = useState("GBP");
+  const [kind, setKind] = useState("ALL");
+  const [status, setStatus] = useState("ALL");
+  const requestKey = `/api/auth/finance?currency=${currency}&kind=${kind}&status=${status}&page=${page}${dates}`;
+  const [loaded, setLoaded] = useState<{ key: string; report?: FinanceReport; error?: string }>();
+  const report = loaded?.key === requestKey ? loaded.report : undefined;
+  const error = loaded?.key === requestKey ? loaded.error : undefined;
 
-  const successfulTransactions = filteredByPeriod.filter(
-    (transaction) => transaction.status === "SUCCESSFUL"
-  );
-
-  const calculateSummary = (
-    type?: BusinessType
-  ): FinancialSummary => {
-    const filtered = successfulTransactions.filter(
-      (transaction) =>
-        !type || transaction.businessType === type
-    );
-
-    const gross = filtered.reduce(
-      (sum, item) => sum + item.grossAmount,
-      0
-    );
-
-    const commission = filtered.reduce(
-      (sum, item) => sum + item.commission,
-      0
-    );
-
-    const businessEarnings = filtered.reduce(
-      (sum, item) => sum + item.netAmount,
-      0
-    );
-
-    const relevantPayouts = MOCK_PAYOUTS.filter(
-      (payout) => !type || payout.businessType === type
-    );
-
-    const paidOut = relevantPayouts
-      .filter((payout) => payout.status === "PAID")
-      .reduce((sum, item) => sum + item.amount, 0);
-
-    const pendingPayout = relevantPayouts
-      .filter(
-        (payout) =>
-          payout.status === "PENDING" ||
-          payout.status === "PROCESSING"
-      )
-      .reduce((sum, item) => sum + item.amount, 0);
-
-    return {
-      gross,
-      commission,
-      businessEarnings,
-      paidOut,
-      pendingPayout,
+  useEffect(() => {
+    const abort = new AbortController();
+    const token = localStorage.getItem("adminToken");
+    const load = async () => {
+      try {
+        if (!token) throw new Error("Sign in to view financial records.");
+        const response = await fetch(requestKey, { headers: { Authorization: `Bearer ${token}` }, signal: abort.signal });
+        if (!response.ok) throw new Error(response.status === 401 || response.status === 403
+          ? "You are not authorized to view these records." : "Could not load financial records.");
+        const report: FinanceReport = await response.json();
+        if (!abort.signal.aborted) setLoaded({ key: requestKey, report });
+      } catch (error) {
+        if (!abort.signal.aborted) setLoaded({ key: requestKey, error: error instanceof Error ? error.message : "Request failed." });
+      }
     };
-  };
+    void load();
+    return () => abort.abort();
+  }, [requestKey]);
 
-  const overall = calculateSummary();
-  const salon = calculateSummary("SALON");
-  const supplier = calculateSummary("SUPPLIER");
-
-  const salonTransactions = successfulTransactions.filter(
-    (item) => item.businessType === "SALON"
-  ).length;
-
-  const supplierTransactions = successfulTransactions.filter(
-    (item) => item.businessType === "SUPPLIER"
-  ).length;
-
+  const filteredByPeriod: Transaction[] = (report?.transactions ?? []).map(row => ({
+    id: String(row.id), reference: row.orderNumber ?? row.id, customer: "Unavailable",
+    business: row.kind.replaceAll("_", " "),
+    businessType: row.kind === "MARKETPLACE" || row.kind === "SUPPLIER_SUBSCRIPTION" ? "SUPPLIER" : "SALON",
+    currency: row.currency, grossAmount: row.gross,
+    commission: row.commission, netAmount: row.allocatedToSupplier, date: row.createdAt,
+    status: row.status === "REFUNDED" ? "REFUNDED" : ["CANCELLED", "FAILED", "EXPIRED"].includes(row.status) ? "FAILED"
+      : row.status === "SUCCESS" ? "SUCCESSFUL" : "PENDING",
+    paymentMethod: "Unavailable",
+  }));
   const handleExport = () => {
     const headers = [
       "Reference",
@@ -186,95 +140,89 @@ export default function PaymentsPage() {
         <div className="mx-auto max-w-[1600px] space-y-7 p-4 sm:p-6 lg:p-8">
           <PaymentHeader onExport={handleExport} />
 
+          <div className="flex flex-wrap gap-4 text-sm">
+            <label>Currency <select value={currency} onChange={event => { setCurrency(event.target.value); setPage(0); }}>
+              {["GBP", "USD", "EUR"].map(value => <option key={value}>{value}</option>)}
+            </select></label>
+            <label>Type <select value={kind} onChange={event => { setKind(event.target.value); setPage(0); }}>
+              {["ALL", "APPOINTMENT", "MARKETPLACE", "SALON_SUBSCRIPTION", "SUPPLIER_SUBSCRIPTION", "TRY_ON"]
+                .map(value => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}
+            </select></label>
+            <label>Status <select value={status} onChange={event => { setStatus(event.target.value); setPage(0); }}>
+              {["ALL", "SUCCESS", "PENDING", "FAILED", "REFUNDED", "CANCELLED", "EXPIRED"]
+                .map(value => <option key={value}>{value}</option>)}
+            </select></label>
+          </div>
           <FinancialPeriodFilter
             period={period}
-            onChange={setPeriod}
+            onChange={(value) => { setPeriod(value); setPage(0); }}
           />
 
-          <section>
+          <p role="status">{error ?? (!report ? "Loading financial records?" : report.totalElements === 0 ? "No records for this period." : "")}</p>
+          {report && <section>
             <div className="mb-4">
               <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
                 Platform financial summary
               </h2>
 
               <p className="mt-1 text-xs text-slate-400">
-                Financial figures from successful demo transactions
+                Payment records for the selected currency and filters
               </p>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <PaymentSummaryCard
                 title="Gross transaction volume"
-                amount={overall.gross}
-                description="Successful customer payments"
+                amount={report?.paid.gross ?? null}
+                currency={currency}
+                description="Successful payments"
                 icon={BanknotesIcon}
                 iconStyle="bg-indigo-50 text-indigo-600"
               />
 
               <PaymentSummaryCard
                 title="Platform commission"
-                amount={overall.commission}
+                amount={report?.paid.commission ?? null}
+                currency={currency}
                 description="Commission earned by Krownbraids"
                 icon={CurrencyPoundIcon}
                 iconStyle="bg-violet-50 text-violet-600"
               />
 
               <PaymentSummaryCard
-                title="Business earnings"
-                amount={overall.businessEarnings}
+                title="Recorded business allocations"
+                amount={report?.paid.allocatedToSupplier ?? null}
+                currency={currency}
                 description="Net earnings attributable to businesses"
                 icon={WalletIcon}
                 iconStyle="bg-emerald-50 text-emerald-600"
               />
 
               <PaymentSummaryCard
-                title="Pending payouts"
-                amount={overall.pendingPayout}
-                description="Payouts awaiting completion"
+                title="Pending order payments"
+                amount={report?.pending.gross ?? null}
+                currency={currency}
+                description="Orders awaiting payment"
                 icon={ClockIcon}
                 iconStyle="bg-amber-50 text-amber-600"
               />
             </div>
-          </section>
+          </section>}
 
-          <section>
-            <div className="mb-4">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
-                Business financial breakdown
-              </h2>
-
-              <p className="mt-1 text-xs text-slate-400">
-                Compare the financial performance of salons and suppliers
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-              <BusinessBreakdown
-                title="Salon payments"
-                type="SALON"
-                icon={BuildingStorefrontIcon}
-                financials={salon}
-                transactions={salonTransactions}
-              />
-
-              <BusinessBreakdown
-                title="Supplier payments"
-                type="SUPPLIER"
-                icon={TruckIcon}
-                financials={supplier}
-                transactions={supplierTransactions}
-              />
-            </div>
-          </section>
-
-          <RevenueDistribution financials={overall} />
-
+          <p className="text-sm text-slate-500">
+            Bank settlement and refund amounts are unavailable. Commission and allocation totals include recorded amounts only.
+          </p>
           <FinancialActivity
             transactions={filteredByPeriod}
-            payouts={MOCK_PAYOUTS}
+            payouts={[]}
           />
 
-          <CommissionInformation />
+          <div className="flex items-center justify-end gap-3 text-sm">
+            <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+            <span>Page {page + 1} of {Math.max(1, report?.totalPages ?? 1)}</span>
+            <button type="button" disabled={page + 1 >= (report?.totalPages ?? 0)} onClick={() => setPage(page + 1)}>Next</button>
+          </div>
+
 
           <div className="flex flex-col justify-between gap-2 border-t border-slate-200 pt-4 text-xs text-slate-400 sm:flex-row">
             <p>Krownbraids Platform Administration</p>

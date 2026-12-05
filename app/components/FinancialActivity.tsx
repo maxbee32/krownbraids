@@ -290,15 +290,15 @@ export default function FinancialActivity({
                   </td>
 
                   <td className="px-5 py-4 text-sm font-semibold text-slate-900">
-                    {formatMoney(transaction.grossAmount)}
+                    {formatMoney(transaction.grossAmount, transaction.currency)}
                   </td>
 
                   <td className="px-5 py-4 text-sm font-medium text-indigo-700">
-                    {formatMoney(transaction.commission)}
+                    {formatMoney(transaction.commission, transaction.currency)}
                   </td>
 
                   <td className="px-5 py-4 text-sm font-semibold text-emerald-700">
-                    {formatMoney(transaction.netAmount)}
+                    {formatMoney(transaction.netAmount, transaction.currency)}
                   </td>
 
                   <td className="px-5 py-4">

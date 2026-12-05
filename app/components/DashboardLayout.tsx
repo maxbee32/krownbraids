@@ -284,22 +284,24 @@ export default function DashboardLayout({
       return;
     }
 
-    const storedData = localStorage.getItem("adminData");
+    const readProfile = () => {
+      const storedData = localStorage.getItem("adminData");
 
-    if (storedData) {
-      try {
-        const parsed = JSON.parse(storedData);
+      if (storedData) {
+        try {
+          const parsed = JSON.parse(storedData);
 
-        setAdminName(
-          parsed.fullName ||
-            parsed.name ||
-            parsed.email?.split("@")[0] ||
-            "Admin"
-        );
-      } catch {
-        setAdminName("Admin");
+          setAdminName(
+            parsed.fullName ||
+              parsed.name ||
+              parsed.email?.split("@")[0] ||
+              "Admin"
+          );
+        } catch {
+          setAdminName("Admin");
+        }
       }
-    }
+    };
 
     const updateTime = () => {
       setCurrentTime(
@@ -311,11 +313,16 @@ export default function DashboardLayout({
       );
     };
 
-    updateTime();
-
+    const pending = window.setTimeout(() => {
+      readProfile();
+      updateTime();
+    }, 0);
     const interval = setInterval(updateTime, 60000);
 
-    return () => clearInterval(interval);
+    return () => {
+      window.clearTimeout(pending);
+      clearInterval(interval);
+    };
   }, [router]);
 
   // Initial notification fetch and automatic refresh.
@@ -324,19 +331,24 @@ export default function DashboardLayout({
       return;
     }
 
-    fetchNotifications();
+    const pending = window.setTimeout(fetchNotifications, 0);
 
     const interval = setInterval(() => {
       fetchNotifications();
     }, 30000);
 
-    return () => clearInterval(interval);
+    return () => {
+      window.clearTimeout(pending);
+      clearInterval(interval);
+    };
   }, [fetchNotifications]);
 
   // Close notifications when navigating.
-  useEffect(() => {
+  const [notificationPath, setNotificationPath] = useState(pathname);
+  if (notificationPath !== pathname) {
+    setNotificationPath(pathname);
     setNotificationsOpen(false);
-  }, [pathname]);
+  }
 
   // Refresh notifications when opening the panel.
   const toggleNotifications = () => {
