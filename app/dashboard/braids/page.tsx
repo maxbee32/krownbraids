@@ -17,6 +17,8 @@ import {
   UsersIcon,
   TagIcon,
   EyeIcon,
+  PencilSquareIcon,
+  TrashIcon,
 } from "@heroicons/react/24/outline";
 import DashboardLayout from "../../components/DashboardLayout";
 
@@ -148,6 +150,10 @@ export default function BraidsPage() {
 
   const [braids, setBraids] = useState<Braid[]>([]);
 
+  const [editing, setEditing] = useState<Braid | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Braid | null>(null);
+  const [busy, setBusy] = useState(false);
+  const mutationLock = useRef(false);
   const [showFormModal, setShowFormModal] = useState(false);
   const [formData, setFormData] = useState(emptyForm);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -283,7 +289,16 @@ export default function BraidsPage() {
       );
   }, [braids]);
 
+  const openEditModal = (braid: Braid) => {
+    releasePreview();
+    setEditing(braid);
+    setFormData({ name: braid.name, description: braid.description, styleCategory: braid.styleCategory, tags: braid.tags.join(", ") });
+    setFormError(null);
+    setShowFormModal(true);
+  };
+
   const openAddModal = () => {
+    setEditing(null);
     releasePreview();
     setFormData(emptyForm);
     setFormError(null);
@@ -291,6 +306,7 @@ export default function BraidsPage() {
   };
 
   const closeFormModal = () => {
+    setEditing(null);
     releasePreview();
     setFormData(emptyForm);
     setFormError(null);
@@ -353,75 +369,97 @@ export default function BraidsPage() {
       return;
     }
 
-    if (!selectedFile) {
+    if (!editing && !selectedFile) {
       setFormError("Please select a hairstyle image.");
       return;
     }
 
+    if (mutationLock.current) return;
+    mutationLock.current = true;
     try {
       setIsSubmitting(true);
       setFormError(null);
-
       const token = localStorage.getItem("adminToken");
-
-      if (!token) {
-        router.push("/");
-        return;
-      }
-
-      const form = new FormData();
-
-      form.append(
-        "data",
-        JSON.stringify({
-          name: formData.name.trim(),
-          description: formData.description.trim(),
-          styleCategory: formData.styleCategory.trim(),
-          tags: formData.tags
-            .split(",")
-            .map((tag) => tag.trim())
-            .filter(Boolean),
-        })
-      );
-
-      form.append("image", selectedFile);
-
-      const response = await fetch("/api/auth/ai-hair", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: form,
+      if (!token) { router.push("/"); return; }
+      const headers = { Authorization: `Bearer ${token}` };
+      const details = JSON.stringify({
+        name: formData.name.trim(),
+        description: formData.description.trim(),
+        styleCategory: formData.styleCategory.trim(),
+        tags: formData.tags.split(",").map(tag => tag.trim()).filter(Boolean),
       });
+      const base = "/api/auth/ai-hair";
+      if (editing) {
+        const response = await fetch(`${base}/${editing.id}`, {
+          method: "PUT", headers: { ...headers, "Content-Type": "application/json" }, body: details,
+        });
+        if (!response.ok) {
+          const data = await response.json().catch(() => null);
+          setFormError(data?.message || "Unable to update hairstyle.");
+          return;
+        }
+        if (selectedFile) {
+          const image = new FormData();
+          image.append("file", selectedFile);
+          try {
+            const result = await fetch(`${base}/${editing.id}/image`, { method: "POST", headers, body: image });
+            if (!result.ok) throw new Error("Image replacement failed");
+          } catch {
+            setFormError("Details saved, but image replacement could not be confirmed. Refresh and check the image before retrying.");
+            await fetchBraids(false);
+            return;
+          }
+        }
+      } else {
+        if (!selectedFile) return;
+        const form = new FormData();
+        form.append("data", details);
+        form.append("image", selectedFile);
+        const response = await fetch(base, { method: "POST", headers, body: form });
+        if (!response.ok) {
+          const data = await response.json().catch(() => null);
+          setFormError(data?.message || "Unable to create hairstyle.");
+          return;
+        }
+      }
+      closeFormModal();
+      showAlert("success", editing ? "Hair collection updated." : "Hair collection created.");
+      await fetchBraids(false);
+    } catch {
+      setFormError("Request could not be confirmed. Refresh before retrying.");
+    } finally {
+      mutationLock.current = false;
+      setIsSubmitting(false);
+    }
+  };
 
-      const data = await response.json().catch(() => null);
-
+  const manageCollection = async (braid: Braid, remove = false) => {
+    if (mutationLock.current) return;
+    mutationLock.current = true;
+    setBusy(true);
+    try {
+      const token = localStorage.getItem("adminToken");
+      if (!token) { router.push("/"); return; }
+      const response = await fetch(`/api/auth/ai-hair/${braid.id}${remove ? "" : "/status"}`, {
+        method: remove ? "DELETE" : "PATCH",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: remove ? undefined : JSON.stringify({ active: !braid.active }),
+      });
       if (!response.ok) {
-        setFormError(
-          data?.message || "Failed to create hairstyle."
-        );
+        const data = await response.json().catch(() => null);
+        showAlert("error", data?.message || "Operation failed.");
+        setDeleteTarget(null);
         return;
       }
-
-      closeFormModal();
-
-      showAlert(
-        "success",
-        "Hair collection created successfully!"
-      );
-
-      // Reload from the backend so the page uses the
-      // authoritative ID, image URL and generation count.
+      setDeleteTarget(null);
+      showAlert("success", remove ? "Collection deleted." : braid.active ? "Collection deactivated." : "Collection activated.");
       await fetchBraids(false);
-
-    } catch (error) {
-      console.error("Create hair collection error:", error);
-
-      setFormError(
-        "Unable to create hairstyle. Please try again."
-      );
+    } catch {
+      setDeleteTarget(null);
+      showAlert("error", "Operation could not be confirmed. Refresh before retrying.");
     } finally {
-      setIsSubmitting(false);
+      mutationLock.current = false;
+      setBusy(false);
     }
   };
 
@@ -448,7 +486,7 @@ export default function BraidsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => fetchBraids(false)}
-            disabled={refreshing}
+            disabled={refreshing || busy || isSubmitting}
             className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-[13px] font-semibold text-slate-600 shadow-sm transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-60"
           >
             <ArrowPathIcon
@@ -459,6 +497,7 @@ export default function BraidsPage() {
 
           <button
             onClick={openAddModal}
+            disabled={busy || isSubmitting}
             className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
           >
             <PlusIcon className="h-4 w-4" />
@@ -848,6 +887,11 @@ export default function BraidsPage() {
                       </div>
                     </div>
 
+                    <div className="mt-4 grid grid-cols-3 gap-2">
+                      <button type="button" disabled={busy || isSubmitting || refreshing || !braid.id} onClick={() => openEditModal(braid)} className="flex items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"><PencilSquareIcon className="h-4 w-4" /> Edit</button>
+                      <button type="button" disabled={busy || isSubmitting || refreshing || !braid.id} onClick={() => manageCollection(braid)} className="rounded-lg border border-slate-200 px-2 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50">{braid.active ? "Deactivate" : "Activate"}</button>
+                      <button type="button" disabled={busy || isSubmitting || refreshing || !braid.id} onClick={() => setDeleteTarget(braid)} className="flex items-center justify-center gap-1 rounded-lg border border-red-200 px-2 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"><TrashIcon className="h-4 w-4" /> Delete</button>
+                    </div>
                     {/* Image count */}
                     <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
                       <div className="flex items-center gap-2 text-slate-500">
@@ -889,6 +933,7 @@ export default function BraidsPage() {
             {!searchTerm && filterStatus === "All" && (
               <button
                 onClick={openAddModal}
+            disabled={busy || isSubmitting}
                 className="mt-5 flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-blue-700"
               >
                 <PlusIcon className="h-4 w-4" />
@@ -899,6 +944,19 @@ export default function BraidsPage() {
         )}
       </div>
 
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="delete-title" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <TrashIcon className="mb-3 h-8 w-8 text-red-600" />
+            <h3 id="delete-title" className="text-lg font-bold text-slate-900">Delete hairstyle?</h3>
+            <p className="mt-2 text-sm text-slate-600">Delete {deleteTarget.name} permanently? The backend will also attempt to delete its S3 cover image. This cannot be undone from the dashboard.</p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button type="button" disabled={busy} onClick={() => setDeleteTarget(null)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold disabled:opacity-50">Cancel</button>
+              <button type="button" disabled={busy} onClick={() => manageCollection(deleteTarget, true)} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Deleting..." : "Delete permanently"}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Add hairstyle modal */}
       {showFormModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
@@ -907,16 +965,17 @@ export default function BraidsPage() {
             <div className="mb-6 flex items-center justify-between">
               <div>
                 <h3 className="text-[18px] font-bold text-slate-900">
-                  Add Hair Collection
+                  {editing ? "Edit Hair Collection" : "Add Hair Collection"}
                 </h3>
                 <p className="mt-1 text-[12px] text-slate-500">
-                  Add hairstyle details and its cover image.
+                  {editing ? "Update details or replace the cover image." : "Add hairstyle details and its cover image."}
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={closeFormModal}
+                disabled={isSubmitting}
                 className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
               >
                 <XMarkIcon className="h-5 w-5" />
@@ -997,7 +1056,7 @@ export default function BraidsPage() {
               {/* Image upload */}
               <div>
                 <label className={labelClass}>
-                  Hairstyle image *
+                  {editing ? "Replacement image (optional)" : "Hairstyle image *"}
                 </label>
 
                 <input
@@ -1008,6 +1067,13 @@ export default function BraidsPage() {
                   className="hidden"
                 />
 
+                {editing?.image && !previewUrl && (
+                  <div className="mb-3 overflow-hidden rounded-xl border border-slate-200">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={editing.image} alt="Current cover" className="h-40 w-full object-cover" />
+                    <p className="p-2 text-xs text-slate-500">Current cover — retained unless replaced</p>
+                  </div>
+                )}
                 {previewUrl ? (
                   <div className="relative overflow-hidden rounded-xl border border-slate-200">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1081,7 +1147,7 @@ export default function BraidsPage() {
                   ) : (
                     <>
                       <PlusIcon className="h-4 w-4" />
-                      Create Collection
+                      {editing ? "Save Changes" : "Create Collection"}
                     </>
                   )}
                 </button>
