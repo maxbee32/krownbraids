@@ -331,7 +331,7 @@ function StatCard({
             {loading ? (
               <div className="h-9 w-20 animate-pulse rounded bg-slate-100" />
             ) : value === null ? (
-              <span className="text-xl text-slate-400">Not connected</span>
+              <span className="text-xl text-slate-400">{title === "Total Customers" ? "Unavailable" : "Not connected"}</span>
             ) : (
               formatNumber(value)
             )}
@@ -573,6 +573,8 @@ export default function DashboardPage() {
   const [salons, setSalons] = useState<Salon[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
 
+  const [customerTotal, setCustomerTotal] = useState<number | null>(null);
+  const [loadingCustomers, setLoadingCustomers] = useState(true);
   const [loadingSalons, setLoadingSalons] = useState(true);
   const [loadingSuppliers, setLoadingSuppliers] = useState(true);
 
@@ -593,6 +595,7 @@ export default function DashboardPage() {
       ? token
       : `Bearer ${token}`;
 
+    setLoadingCustomers(true);
     setLoadingSalons(true);
     setLoadingSuppliers(true);
 
@@ -630,9 +633,16 @@ export default function DashboardPage() {
     const results = await Promise.allSettled([
       fetchCollection("/api/auth/salon", "salons"),
       fetchCollection("/api/auth/supplier", "supplier"),
+      fetchCollection("/api/auth/admin-customers", "customers"),
     ]);
 
-    const authFailed = results.some(
+    const customerResult = results[2];
+    const summary = customerResult.status === "fulfilled" ? customerResult.value : null;
+    const count = summary && typeof summary === "object" && "total" in summary ? summary.total : null;
+    setCustomerTotal(typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : null);
+    setLoadingCustomers(false);
+
+    const authFailed = results.slice(0, 2).some(
       (result) =>
         result.status === "rejected" &&
         result.reason instanceof Error &&
@@ -805,7 +815,7 @@ export default function DashboardPage() {
     ).length;
   }, [salons, suppliers]);
 
-  const totalLoading = loadingSalons || loadingSuppliers;
+  const totalLoading = loadingSalons || loadingSuppliers || loadingCustomers;
 
   const handleRefresh = () => {
     fetchDashboardData();
@@ -932,8 +942,9 @@ export default function DashboardPage() {
 
               <StatCard
                 title="Total Customers"
-                value={null}
-                description="Customer data source not connected"
+                value={customerTotal}
+                loading={loadingCustomers}
+                description={customerTotal === null && !loadingCustomers ? "Unable to load customers. Try Refresh." : "Registered customer accounts"}
                 icon={UsersIcon}
                 accent="bg-sky-50 text-sky-600"
               />

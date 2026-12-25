@@ -1,24 +1,17 @@
 
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   MagnifyingGlassIcon,
   CheckCircleIcon,
-  PencilSquareIcon,
-  TrashIcon,
   EyeIcon,
   PhoneIcon,
   EnvelopeIcon,
-  ExclamationTriangleIcon,
   ArrowPathIcon,
   ListBulletIcon,
   Squares2X2Icon,
-  PlusIcon,
   UserGroupIcon,
-  HeartIcon,
-  ShoppingBagIcon,
-  MapPinIcon,
   CalendarDaysIcon,
   XMarkIcon,
   FunnelIcon,
@@ -26,141 +19,21 @@ import {
 } from "@heroicons/react/24/outline";
 
 import DashboardLayout from "../../components/DashboardLayout";
-
-// ─── Types ───────────────────────────────────────────────
-
-type CustomerStatus = "Active" | "Inactive" | "New";
+type CustomerStatus = "Active" | "Inactive" | "Pending";
 
 type Customer = {
-  id: number;
+  id: string;
   name: string;
   email: string;
-  phone: string;
-  location: string;
+  phone: string | null;
   status: CustomerStatus;
-  bookings: number;
-  totalSpent: string;
   joined: string;
-  avatar: string;
-  favoriteSalon: string;
-  favoriteStyle: string;
+  verified: boolean;
 };
-
-type AlertType = "success" | "error" | "info";
-
-type CustomerAlert = {
-  type: AlertType;
-  message: string;
-};
-
-// ─── Sample data ─────────────────────────────────────────
-
-const initialCustomers: Customer[] = [
-  {
-    id: 1,
-    name: "Ama Mensah",
-    email: "ama@email.com",
-    phone: "+44 20 1234 5678",
-    location: "London, UK",
-    status: "Active",
-    bookings: 12,
-    totalSpent: "£1,450",
-    joined: "2026-01-15",
-    avatar: "A",
-    favoriteSalon: "Divine Braids",
-    favoriteStyle: "Box Braids",
-  },
-  {
-    id: 2,
-    name: "Esi Osei",
-    email: "esi@email.com",
-    phone: "+44 121 234 5678",
-    location: "Birmingham, UK",
-    status: "Active",
-    bookings: 8,
-    totalSpent: "£980",
-    joined: "2026-02-20",
-    avatar: "E",
-    favoriteSalon: "Royal Twist",
-    favoriteStyle: "Knotless Braids",
-  },
-  {
-    id: 3,
-    name: "Nana Adwoa",
-    email: "nana@email.com",
-    phone: "+44 161 345 6789",
-    location: "Manchester, UK",
-    status: "New",
-    bookings: 3,
-    totalSpent: "£420",
-    joined: "2026-08-01",
-    avatar: "N",
-    favoriteSalon: "Braids & Beauty",
-    favoriteStyle: "Goddess Braids",
-  },
-  {
-    id: 4,
-    name: "Abena Kumi",
-    email: "abena@email.com",
-    phone: "+44 113 456 7890",
-    location: "Leeds, UK",
-    status: "Inactive",
-    bookings: 5,
-    totalSpent: "£560",
-    joined: "2025-12-10",
-    avatar: "A",
-    favoriteSalon: "Krown Braids",
-    favoriteStyle: "Crochet Braids",
-  },
-  {
-    id: 5,
-    name: "Akua Serwaa",
-    email: "akua@email.com",
-    phone: "+44 141 567 8901",
-    location: "Glasgow, UK",
-    status: "Active",
-    bookings: 15,
-    totalSpent: "£2,340",
-    joined: "2025-11-05",
-    avatar: "A",
-    favoriteSalon: "Ghanaian Styles",
-    favoriteStyle: "Sisterlocks",
-  },
-  {
-    id: 6,
-    name: "Kwame Mensah",
-    email: "kwame@email.com",
-    phone: "+44 20 9876 5432",
-    location: "London, UK",
-    status: "Active",
-    bookings: 7,
-    totalSpent: "£890",
-    joined: "2026-03-10",
-    avatar: "K",
-    favoriteSalon: "Divine Braids",
-    favoriteStyle: "Faux Locs",
-  },
-  {
-    id: 7,
-    name: "Adwoa Owusu",
-    email: "adwoa@email.com",
-    phone: "+44 161 456 7890",
-    location: "Manchester, UK",
-    status: "New",
-    bookings: 2,
-    totalSpent: "£250",
-    joined: "2026-08-05",
-    avatar: "A",
-    favoriteSalon: "Braids & Beauty",
-    favoriteStyle: "Butterfly Locs",
-  },
-];
-
-// ─── Helpers ────────────────────────────────────────────
 
 const statusStyles: Record<CustomerStatus, string> = {
   Active: "border-[#C6DDD0] bg-[#F2F8F4] text-[#1B5C3B]",
-  New: "border-indigo-200 bg-indigo-50 text-indigo-700",
+  Pending: "border-indigo-200 bg-indigo-50 text-indigo-700",
   Inactive: "border-[#EBC9C4] bg-[#FBF2F1] text-[#7E1D13]",
 };
 
@@ -185,19 +58,6 @@ const getInitials = (name: string) =>
     .join("")
     .toUpperCase();
 
-const getAlertStyles = (type: AlertType) => {
-  switch (type) {
-    case "success":
-      return "border-[#C6DDD0] bg-[#F2F8F4] text-[#1B5C3B]";
-    case "info":
-      return "border-indigo-200 bg-indigo-50 text-indigo-700";
-    default:
-      return "border-[#EBC9C4] bg-[#FBF2F1] text-[#7E1D13]";
-  }
-};
-
-// ─── Component ───────────────────────────────────────────
-
 const CustomerAvatar = ({
   customer,
   size = "md",
@@ -215,7 +75,7 @@ const CustomerAvatar = ({
     <div
       className={`flex shrink-0 items-center justify-center rounded-xl bg-indigo-50 font-semibold text-indigo-600 ${sizes[size]}`}
     >
-      {customer.avatar || getInitials(customer.name)}
+      {getInitials(customer.name)}
     </div>
   );
 };
@@ -228,7 +88,7 @@ const StatusBadge = ({ status }: { status: CustomerStatus }) => (
       className={`h-1.5 w-1.5 rounded-full ${
         status === "Active"
           ? "bg-[#1B5C3B]"
-          : status === "New"
+          : status === "Pending"
             ? "bg-indigo-600"
             : "bg-[#7E1D13]"
       }`}
@@ -236,202 +96,77 @@ const StatusBadge = ({ status }: { status: CustomerStatus }) => (
     {status}
   </span>
 );
+type Directory = {
+  stats: { total: number; active: number; pending: number; inactive: number };
+  matches: number;
+  items: Customer[];
+};
 
 export default function CustomersPage() {
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-
-  const [customers, setCustomers] = useState<Customer[]>(initialCustomers);
-
-  const [searchTerm, setSearchTerm] = useState("");
-  const [filterStatus, setFilterStatus] = useState("All");
+  const [searchTerm, setSearch] = useState("");
+  const [filterStatus, setFilter] = useState("All");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const [page, setPage] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const [response, setResponse] = useState<{ key: string; data?: Directory; error?: string } | null>(null);
+  const key = JSON.stringify([searchTerm, filterStatus, page, refresh]);
+  const current = response?.key === key ? response : null;
+  const refreshing = !current;
+  const stats = current?.data?.stats;
+  const filteredCustomers = current?.data?.items ?? [];
+  const matches = current?.data?.matches ?? 0;
 
-  const [alert, setAlert] = useState<CustomerAlert | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<Customer | null>(null);
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(
-    null
-  );
-
-  // ─── Authentication ──────────────────────────────────
+  function setSearchTerm(value: string) { setSearch(value); setPage(0); }
+  function setFilterStatus(value: string) { setFilter(value); setPage(0); }
+  function handleRefresh() { setRefresh(n => n + 1); setPage(0); }
 
   useEffect(() => {
-    const pending = window.setTimeout(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
       const token = localStorage.getItem("adminToken");
-
-      if (!token) {
-        window.location.replace("/");
-        return;
+      if (!token) { window.location.replace("/"); return; }
+      try {
+        const res = await fetch("/api/auth/admin-customers", {
+          method: "POST",
+          headers: {
+            Authorization: token.startsWith("Bearer ") ? token : "Bearer " + token,
+            "Content-Type": "application/json",
+          },
+          cache: "no-store",
+          body: JSON.stringify({ query: searchTerm, status: filterStatus, page }),
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (!res.ok) {
+          setResponse({ key, error: res.status === 403 ? "Super admin access required."
+            : res.status === 401 ? "Please sign in again." : "Unable to load customers. Try Refresh." });
+          return;
+        }
+        const data: Directory = await res.json();
+        if (controller.signal.aborted) return;
+        if (page && !data.items.length) { setPage(0); return; }
+        setResponse({ key, data });
+      } catch {
+        if (!controller.signal.aborted) setResponse({ key, error: "Unable to load customers. Try Refresh." });
       }
+    }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [key, page, searchTerm, filterStatus]);
 
-      setLoading(false);
-    }, 0);
-    return () => window.clearTimeout(pending);
-  }, []);
-
-  // ─── Notifications ───────────────────────────────────
-
-  const showAlert = useCallback((type: AlertType, message: string) => {
-    setAlert({ type, message });
-  }, []);
-
-  useEffect(() => {
-    if (!alert) return;
-
-    const timeout = window.setTimeout(() => {
-      setAlert(null);
-    }, 5000);
-
-    return () => window.clearTimeout(timeout);
-  }, [alert]);
-
-  // ─── Refresh ────────────────────────────────────────
-  // Sample data is currently local. Replace this with an API
-  // request when the customer endpoint is available.
-
-  const handleRefresh = async () => {
-    setRefreshing(true);
-
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 400));
-      showAlert("success", "Customer list refreshed.");
-    } catch {
-      showAlert("error", "Unable to refresh customers.");
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  // ─── Delete ─────────────────────────────────────────
-
-  const confirmDelete = () => {
-    if (!deleteTarget) return;
-
-    const customerName = deleteTarget.name;
-
-    setCustomers((previous) =>
-      previous.filter((customer) => customer.id !== deleteTarget.id)
-    );
-
-    setDeleteTarget(null);
-    showAlert("success", `${customerName} was removed from this list.`);
-  };
-
-  // ─── Filtering ──────────────────────────────────────
-
-  const filteredCustomers = useMemo(() => {
-    const query = searchTerm.trim().toLowerCase();
-
-    return customers.filter((customer) => {
-      const matchesSearch =
-        !query ||
-        [
-          customer.name,
-          customer.email,
-          customer.phone,
-          customer.location,
-          customer.favoriteSalon,
-          customer.favoriteStyle,
-        ].some((value) => value.toLowerCase().includes(query));
-
-      const matchesStatus =
-        filterStatus === "All" || customer.status === filterStatus;
-
-      return matchesSearch && matchesStatus;
-    });
-  }, [customers, searchTerm, filterStatus]);
-
-  // ─── Statistics ─────────────────────────────────────
-
-  const stats = useMemo(() => {
-    const active = customers.filter((c) => c.status === "Active").length;
-    const newCustomers = customers.filter((c) => c.status === "New").length;
-    const inactive = customers.filter((c) => c.status === "Inactive").length;
-
-    const totalBookings = customers.reduce(
-      (sum, customer) => sum + customer.bookings,
-      0
-    );
-
-    return {
-      total: customers.length,
-      active,
-      new: newCustomers,
-      inactive,
-      bookings: totalBookings,
-    };
-  }, [customers]);
-
-  // ─── Loading ────────────────────────────────────────
-
-  if (loading) {
+  function viewCustomer(customer: Customer) {
     return (
-      <DashboardLayout title="Customers">
-        <div className="flex min-h-[55vh] items-center justify-center">
-          <div className="flex flex-col items-center gap-3">
-            <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-[#E3DDD5] border-t-indigo-600" />
-            <p className="text-sm text-[#6B6470]">
-              Preparing customer workspace...
-            </p>
-          </div>
-        </div>
-      </DashboardLayout>
-    );
-  }
-
-  // ─── Shared Customer Avatar ─────────────────────────
-
-
-
-  // ─── Status Badge ───────────────────────────────────
-
-
-
-  // ─── Customer Actions ───────────────────────────────
-
-  const CustomerActions = ({ customer }: { customer: Customer }) => (
-    <div className="flex items-center gap-1.5">
-      <button
-        type="button"
-        onClick={() => setSelectedCustomer(customer)}
-        title="View customer"
+      <button type="button" onClick={() => setSelectedCustomer(customer)}
         aria-label={`View ${customer.name}`}
-        className="rounded-lg border border-[#E3DDD5] p-2 text-[#6B6470] transition hover:bg-[#F6F3EE] hover:text-[#1C1A1F]"
-      >
+        className="rounded-lg border border-[#E3DDD5] p-2 text-[#6B6470] hover:bg-indigo-50">
         <EyeIcon className="h-4 w-4" />
       </button>
-
-      <button
-        type="button"
-        onClick={() =>
-          showAlert(
-            "info",
-            "Customer editing will be available when the API is connected."
-          )
-        }
-        title="Edit customer"
-        aria-label={`Edit ${customer.name}`}
-        className="rounded-lg border border-[#E3DDD5] p-2 text-[#6B6470] transition hover:bg-[#F6F3EE] hover:text-[#1C1A1F]"
-      >
-        <PencilSquareIcon className="h-4 w-4" />
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setDeleteTarget(customer)}
-        title="Delete customer"
-        aria-label={`Delete ${customer.name}`}
-        className="rounded-lg border border-[#EBC9C4] bg-[#FBF2F1] p-2 text-[#7E1D13] transition hover:bg-[#F5E2DF]"
-      >
-        <TrashIcon className="h-4 w-4" />
-      </button>
-    </div>
-  );
-
+    );
+  }
   return (
     <DashboardLayout
       title="Customers"
-      description="Manage customer accounts, relationships and booking activity."
+      description="Review registered customers and account status."
       action={
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -476,51 +211,14 @@ export default function CustomersPage() {
             </button>
           </div>
 
-          <button
-            type="button"
-            disabled
-            className="inline-flex cursor-not-allowed items-center gap-2 rounded-lg bg-indigo-600 px-3.5 py-2.5 text-sm font-medium text-white opacity-60"
-          >
-            <PlusIcon className="h-4 w-4" />
-            Add Customer
-          </button>
         </div>
       }
     >
       <div className="min-h-screen bg-slate-50">
         <div className="space-y-6 p-4 sm:p-6 lg:p-8">
 
-          {/* ─── Alert ─────────────────────────────────── */}
-
-          {alert && (
-            <div
-              role="status"
-              className={`flex items-center gap-3 rounded-xl border p-3.5 ${getAlertStyles(
-                alert.type
-              )}`}
-            >
-              {alert.type === "success" ? (
-                <CheckCircleIcon className="h-5 w-5 shrink-0" />
-              ) : (
-                <ExclamationTriangleIcon className="h-5 w-5 shrink-0" />
-              )}
-
-              <p className="flex-1 text-[13px] font-medium">
-                {alert.message}
-              </p>
-
-              <button
-                type="button"
-                onClick={() => setAlert(null)}
-                aria-label="Dismiss notification"
-                className="rounded p-1 opacity-60 transition hover:opacity-100"
-              >
-                <XMarkIcon className="h-4 w-4" />
-              </button>
-            </div>
-          )}
-
-          {/* ─── Overview ──────────────────────────────── */}
+          {current?.error && <p className="rounded-xl bg-red-50 p-4 text-sm text-red-800" role="alert">{current.error}</p>}
+          {refreshing && <p role="status" className="text-sm text-slate-500">Loading customers…</p>}
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
@@ -531,7 +229,7 @@ export default function CustomersPage() {
                     Total Customers
                   </p>
                   <p className="mt-2 text-3xl font-semibold tracking-tight text-[#1C1A1F]">
-                    {stats.total.toLocaleString("en-GB")}
+                    {stats?.total.toLocaleString("en-GB") ?? "—"}
                   </p>
                   <p className="mt-1 text-xs text-[#8C8580]">
                     Registered accounts
@@ -551,10 +249,10 @@ export default function CustomersPage() {
                     Active Customers
                   </p>
                   <p className="mt-2 text-3xl font-semibold tracking-tight text-[#1B5C3B]">
-                    {stats.active}
+                    {stats?.active ?? "—"}
                   </p>
                   <p className="mt-1 text-xs text-[#8C8580]">
-                    Currently active
+                    Verified and enabled
                   </p>
                 </div>
 
@@ -568,13 +266,13 @@ export default function CustomersPage() {
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-[12px] font-semibold uppercase tracking-wider text-[#8C8580]">
-                    New Customers
+                    Pending verification
                   </p>
                   <p className="mt-2 text-3xl font-semibold tracking-tight text-indigo-700">
-                    {stats.new}
+                    {stats?.pending ?? "—"}
                   </p>
                   <p className="mt-1 text-xs text-[#8C8580]">
-                    Recently registered
+                    Awaiting email verification
                   </p>
                 </div>
 
@@ -588,13 +286,13 @@ export default function CustomersPage() {
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-[12px] font-semibold uppercase tracking-wider text-[#8C8580]">
-                    Total Bookings
+                    Inactive customers
                   </p>
                   <p className="mt-2 text-3xl font-semibold tracking-tight text-[#1C1A1F]">
-                    {stats.bookings.toLocaleString("en-GB")}
+                    {stats?.inactive ?? "—"}
                   </p>
                   <p className="mt-1 text-xs text-[#8C8580]">
-                    Across listed customers
+                    Locked or disabled
                   </p>
                 </div>
 
@@ -606,11 +304,7 @@ export default function CustomersPage() {
 
           </div>
 
-          {/* ─── Customer Directory ────────────────────── */}
-
           <div className="overflow-hidden rounded-xl border border-[#E3DDD5] bg-white">
-
-            {/* Directory heading */}
 
             <div className="flex flex-col gap-3 border-b border-[#E3DDD5] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -618,17 +312,15 @@ export default function CustomersPage() {
                   Customer Directory
                 </h2>
                 <p className="mt-1 text-[12px] text-[#8C8580]">
-                  Browse and manage registered customers.
+                  Browse registered customers.
                 </p>
               </div>
 
               <div className="flex items-center gap-2 text-xs text-[#6B6470]">
                 <span className="h-2 w-2 rounded-full bg-[#1B5C3B]" />
-                {filteredCustomers.length} of {customers.length} customers
+                {filteredCustomers.length} of {matches} customers
               </div>
             </div>
-
-            {/* Search and filters */}
 
             <div className="flex flex-col gap-4 border-b border-[#E3DDD5] bg-[#FDFCFA] px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
 
@@ -636,10 +328,10 @@ export default function CustomersPage() {
                 <MagnifyingGlassIcon className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A39C93]" />
 
                 <input
-                  type="search"
+                  type="search" maxLength={150}
                   value={searchTerm}
                   onChange={(event) => setSearchTerm(event.target.value)}
-                  placeholder="Search name, email, phone, salon..."
+                  placeholder="Search name, email or phone"
                   className="w-full rounded-lg border border-[#E3DDD5] bg-white py-2.5 pl-10 pr-4 text-[13px] text-[#1C1A1F] outline-none transition placeholder:text-[#A39C93] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10"
                 />
 
@@ -661,7 +353,7 @@ export default function CustomersPage() {
                   Status
                 </div>
 
-                {["All", "Active", "New", "Inactive"].map((status) => (
+                {["All", "Active", "Pending", "Inactive"].map((status) => (
                   <button
                     key={status}
                     type="button"
@@ -678,8 +370,6 @@ export default function CustomersPage() {
                 ))}
               </div>
             </div>
-
-            {/* ─── Grid view ───────────────────────────── */}
 
             {viewMode === "grid" && filteredCustomers.length > 0 && (
               <div className="grid gap-0 sm:grid-cols-2 xl:grid-cols-3">
@@ -718,56 +408,9 @@ export default function CustomersPage() {
 
                         <div className="flex items-center gap-2.5 text-[12px] text-[#6B6470]">
                           <PhoneIcon className="h-4 w-4 shrink-0 text-[#A39C93]" />
-                          <span>{customer.phone}</span>
+                          <span>{customer.phone || "No phone on file"}</span>
                         </div>
 
-                        <div className="flex items-center gap-2.5 text-[12px] text-[#6B6470]">
-                          <MapPinIcon className="h-4 w-4 shrink-0 text-[#A39C93]" />
-                          <span className="truncate">{customer.location}</span>
-                        </div>
-
-                      </div>
-
-                      <div className="mt-4 rounded-lg border border-[#EDE8E1] bg-[#FDFCFA] p-3">
-
-                        <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-[#A39C93]">
-                          <HeartIcon className="h-3.5 w-3.5" />
-                          Favourite Salon
-                        </div>
-
-                        <p className="mt-1 text-[13px] font-medium text-[#1C1A1F]">
-                          {customer.favoriteSalon}
-                        </p>
-
-                        <div className="mt-2 flex items-center gap-2 text-[12px] text-[#6B6470]">
-                          <ShoppingBagIcon className="h-3.5 w-3.5 text-[#A39C93]" />
-                          {customer.favoriteStyle}
-                        </div>
-
-                      </div>
-
-                    </div>
-
-                    {/* Customer metrics */}
-
-                    <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#E3DDD5] pt-4">
-
-                      <div>
-                        <p className="text-[11px] font-medium text-[#A39C93]">
-                          BOOKINGS
-                        </p>
-                        <p className="mt-1 text-[16px] font-semibold text-[#1C1A1F]">
-                          {customer.bookings}
-                        </p>
-                      </div>
-
-                      <div>
-                        <p className="text-[11px] font-medium text-[#A39C93]">
-                          TOTAL SPENT
-                        </p>
-                        <p className="mt-1 text-[16px] font-semibold text-[#1B5C3B]">
-                          {customer.totalSpent}
-                        </p>
                       </div>
 
                     </div>
@@ -777,15 +420,13 @@ export default function CustomersPage() {
                         Joined {formatDate(customer.joined)}
                       </p>
 
-                      <CustomerActions customer={customer} />
+                      {viewCustomer(customer)}
                     </div>
 
                   </div>
                 ))}
               </div>
             )}
-
-            {/* ─── Table view ──────────────────────────── */}
 
             {viewMode === "list" && filteredCustomers.length > 0 && (
               <div className="overflow-x-auto">
@@ -794,9 +435,6 @@ export default function CustomersPage() {
                     <tr className="border-b border-[#E3DDD5] bg-[#FDFCFA] text-left text-[10px] font-semibold uppercase tracking-wider text-[#8C8580]">
                       <th className="px-5 py-4">Customer</th>
                       <th className="px-5 py-4">Contact</th>
-                      <th className="px-5 py-4">Location</th>
-                      <th className="px-5 py-4">Bookings</th>
-                      <th className="px-5 py-4">Total Spent</th>
                       <th className="px-5 py-4">Status</th>
                       <th className="px-5 py-4 text-right">Actions</th>
                     </tr>
@@ -828,20 +466,8 @@ export default function CustomersPage() {
                             {customer.email}
                           </p>
                           <p className="mt-1 text-[11px] text-[#8C8580]">
-                            {customer.phone}
+                            {customer.phone || "No phone on file"}
                           </p>
-                        </td>
-
-                        <td className="px-5 py-4 text-[12px] text-[#6B6470]">
-                          {customer.location}
-                        </td>
-
-                        <td className="px-5 py-4 text-[13px] font-semibold text-[#1C1A1F]">
-                          {customer.bookings}
-                        </td>
-
-                        <td className="px-5 py-4 text-[13px] font-semibold text-[#1B5C3B]">
-                          {customer.totalSpent}
                         </td>
 
                         <td className="px-5 py-4">
@@ -850,7 +476,7 @@ export default function CustomersPage() {
 
                         <td className="px-5 py-4">
                           <div className="flex justify-end">
-                            <CustomerActions customer={customer} />
+                            {viewCustomer(customer)}
                           </div>
                         </td>
                       </tr>
@@ -860,9 +486,7 @@ export default function CustomersPage() {
               </div>
             )}
 
-            {/* ─── Empty state ─────────────────────────── */}
-
-            {filteredCustomers.length === 0 && (
+            {current?.data && filteredCustomers.length === 0 && (
               <div className="flex flex-col items-center justify-center px-5 py-20 text-center">
                 <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-50">
                   <UserGroupIcon className="h-8 w-8 text-indigo-600" />
@@ -890,34 +514,17 @@ export default function CustomersPage() {
               </div>
             )}
 
-            {/* ─── Footer ──────────────────────────────── */}
-
-            {filteredCustomers.length > 0 && (
-              <div className="flex flex-col gap-2 border-t border-[#E3DDD5] bg-[#FDFCFA] px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-[11px] text-[#8C8580]">
-                  Showing{" "}
-                  <span className="font-semibold text-[#1C1A1F]">
-                    {filteredCustomers.length}
-                  </span>{" "}
-                  of{" "}
-                  <span className="font-semibold text-[#1C1A1F]">
-                    {customers.length}
-                  </span>{" "}
-                  customers
-                </p>
-
-                <p className="text-[11px] text-[#A39C93]">
-                  Customer directory
-                </p>
+            {matches > 0 && (
+              <div className="flex items-center justify-between gap-4 border-t border-slate-200 px-5 py-4 text-sm">
+                <button type="button" disabled={!page} onClick={() => setPage(page - 1)} className="disabled:opacity-40">Previous</button>
+                <span>Page {page + 1} of {Math.ceil(matches / 24)}</span>
+                <button type="button" disabled={(page + 1) * 24 >= matches} onClick={() => setPage(page + 1)} className="disabled:opacity-40">Next</button>
               </div>
             )}
-
           </div>
 
         </div>
       </div>
-
-      {/* ─── Customer Details Modal ───────────────────── */}
 
       {selectedCustomer && (
         <div
@@ -974,26 +581,6 @@ export default function CustomersPage() {
                 </div>
               </div>
 
-              <div className="mt-6 grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-[#E3DDD5] bg-[#FDFCFA] p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-[#8C8580]">
-                    Total Bookings
-                  </p>
-                  <p className="mt-2 text-2xl font-semibold text-[#1C1A1F]">
-                    {selectedCustomer.bookings}
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-[#E3DDD5] bg-[#FDFCFA] p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-[#8C8580]">
-                    Total Spent
-                  </p>
-                  <p className="mt-2 text-2xl font-semibold text-[#1B5C3B]">
-                    {selectedCustomer.totalSpent}
-                  </p>
-                </div>
-              </div>
-
               <div className="mt-6 space-y-4">
                 <div>
                   <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-[#A39C93]">
@@ -1008,12 +595,7 @@ export default function CustomersPage() {
 
                     <div className="flex items-center gap-3 text-[13px] text-[#6B6470]">
                       <PhoneIcon className="h-4 w-4 text-[#A39C93]" />
-                      {selectedCustomer.phone}
-                    </div>
-
-                    <div className="flex items-center gap-3 text-[13px] text-[#6B6470]">
-                      <MapPinIcon className="h-4 w-4 text-[#A39C93]" />
-                      {selectedCustomer.location}
+                      {selectedCustomer.phone || "No phone on file"}
                     </div>
 
                     <div className="flex items-center gap-3 text-[13px] text-[#6B6470]">
@@ -1023,23 +605,7 @@ export default function CustomersPage() {
                   </div>
                 </div>
 
-                <div className="border-t border-[#E3DDD5] pt-4">
-                  <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-[#A39C93]">
-                    Preferences
-                  </p>
-
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-3 text-[13px] text-[#6B6470]">
-                      <HeartIcon className="h-4 w-4 text-indigo-600" />
-                      Favourite salon: {selectedCustomer.favoriteSalon}
-                    </div>
-
-                    <div className="flex items-center gap-3 text-[13px] text-[#6B6470]">
-                      <ShoppingBagIcon className="h-4 w-4 text-indigo-600" />
-                      Favourite style: {selectedCustomer.favoriteStyle}
-                    </div>
-                  </div>
-                </div>
+                <p className="text-sm text-slate-600">{selectedCustomer.verified ? "Email verified" : "Email unverified"}</p>
               </div>
 
               <div className="mt-7 flex justify-end">
@@ -1051,63 +617,6 @@ export default function CustomersPage() {
                   Close
                 </button>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ─── Delete Confirmation Modal ────────────────── */}
-
-      {deleteTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#17141A]/50 p-4 backdrop-blur-sm"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setDeleteTarget(null);
-            }
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-customer-title"
-            className="w-full max-w-md rounded-2xl border border-[#E3DDD5] bg-white p-6 shadow-2xl"
-          >
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#FBF2F1] text-[#7E1D13]">
-              <TrashIcon className="h-6 w-6" />
-            </div>
-
-            <h3
-              id="delete-customer-title"
-              className="mt-5 text-[17px] font-semibold text-[#1C1A1F]"
-            >
-              Delete Customer
-            </h3>
-
-            <p className="mt-2 text-[13px] leading-6 text-[#6B6470]">
-              Are you sure you want to remove{" "}
-              <span className="font-semibold text-[#1C1A1F]">
-                {deleteTarget.name}
-              </span>{" "}
-              from the customer directory? This action cannot be undone.
-            </p>
-
-            <div className="mt-7 flex gap-3">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                className="flex-1 rounded-lg border border-[#E3DDD5] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#6B6470] transition hover:bg-[#F6F3EE]"
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                onClick={confirmDelete}
-                className="flex-1 rounded-lg bg-[#7E1D13] px-4 py-2.5 text-[13px] font-semibold text-white transition hover:bg-[#5C150D]"
-              >
-                Delete Customer
-              </button>
             </div>
           </div>
         </div>
