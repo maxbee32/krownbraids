@@ -331,7 +331,7 @@ function StatCard({
             {loading ? (
               <div className="h-9 w-20 animate-pulse rounded bg-slate-100" />
             ) : value === null ? (
-              <span className="text-xl text-slate-400">{title === "Total Customers" ? "Unavailable" : "Not connected"}</span>
+              <span className="text-xl text-slate-400">{(title === "Total Customers" || title === "Total Bookings") ? "Unavailable" : "Not connected"}</span>
             ) : (
               formatNumber(value)
             )}
@@ -573,6 +573,8 @@ export default function DashboardPage() {
   const [salons, setSalons] = useState<Salon[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
 
+  const [bookingTotal, setBookingTotal] = useState<number | null>(null);
+  const [loadingBookings, setLoadingBookings] = useState(true);
   const [customerTotal, setCustomerTotal] = useState<number | null>(null);
   const [loadingCustomers, setLoadingCustomers] = useState(true);
   const [loadingSalons, setLoadingSalons] = useState(true);
@@ -595,6 +597,7 @@ export default function DashboardPage() {
       ? token
       : `Bearer ${token}`;
 
+    setLoadingBookings(true);
     setLoadingCustomers(true);
     setLoadingSalons(true);
     setLoadingSuppliers(true);
@@ -634,7 +637,16 @@ export default function DashboardPage() {
       fetchCollection("/api/auth/salon", "salons"),
       fetchCollection("/api/auth/supplier", "supplier"),
       fetchCollection("/api/auth/admin-customers", "customers"),
+      fetchCollection("/api/auth/admin-bookings", "bookings"),
     ]);
+
+    const bookingResult = results[3];
+    const bookingSummary = bookingResult.status === "fulfilled" ? bookingResult.value : null;
+    const bookingsCount = bookingSummary && typeof bookingSummary === "object" && "total" in bookingSummary
+      ? bookingSummary.total : null;
+    setBookingTotal(typeof bookingsCount === "number" && Number.isSafeInteger(bookingsCount) && bookingsCount >= 0
+      ? bookingsCount : null);
+    setLoadingBookings(false);
 
     const customerResult = results[2];
     const summary = customerResult.status === "fulfilled" ? customerResult.value : null;
@@ -815,7 +827,7 @@ export default function DashboardPage() {
     ).length;
   }, [salons, suppliers]);
 
-  const totalLoading = loadingSalons || loadingSuppliers || loadingCustomers;
+  const totalLoading = loadingSalons || loadingSuppliers || loadingCustomers || loadingBookings;
 
   const handleRefresh = () => {
     fetchDashboardData();
@@ -951,8 +963,9 @@ export default function DashboardPage() {
 
               <StatCard
                 title="Total Bookings"
-                value={null}
-                description="Booking data source not connected"
+                value={bookingTotal}
+                loading={loadingBookings}
+                description={bookingTotal === null && !loadingBookings ? "Unable to load bookings. Try Refresh." : "All salons, including cancelled bookings"}
                 icon={CalendarDaysIcon}
                 accent="bg-amber-50 text-amber-600"
               />
