@@ -1,79 +1,52 @@
 import { NextRequest, NextResponse } from "next/server";
 
-export async function GET(
-  request: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
+type Context = { params: Promise<{ id: string }> };
+const fields = new Set(["name", "description", "email", "phoneNumber", "website",
+  "address", "city", "state", "country", "postalCode"]);
+const headers = { "Cache-Control": "private, no-store" };
+function fail(status: number, message: string) {
+  return NextResponse.json({ message }, { status, headers });
+}
+
+async function forward(req: NextRequest, ctx: Context, method: "GET" | "PUT") {
+  const { id } = await ctx.params;
+  if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) return fail(400, "Invalid salon ID.");
+  const auth = req.headers.get("authorization")?.trim();
+  if (!auth || !/^Bearer \S+$/i.test(auth)) return fail(401, "Please sign in again.");
+  const base = process.env.BACKEND_URL?.trim().replace(/\/+$/, "");
+  if (!base) return fail(503, "The backend address is missing.");
+  let body: string | undefined;
+  if (method === "PUT") {
+    const changes = await req.json().catch(() => null);
+    if (!changes || typeof changes !== "object" || Array.isArray(changes) ||
+        !Object.keys(changes).length || Object.entries(changes).some(([k,v]) =>
+          !fields.has(k) || typeof v !== "string")) return fail(400, "Invalid salon fields.");
+    body = JSON.stringify(changes);
+  }
   try {
-    // ✅ AWAIT the params (Next.js 15+ requirement)
-    const params = await context.params;
-    const id = params.id;
-    
-    console.log("=== GET Salon by ID API Route ===");
-    console.log("Salon ID received:", id);
-
-    if (!id) {
-      console.error("No ID provided");
-      return NextResponse.json(
-        { message: "Salon ID is required" },
-        { status: 400 }
-      );
-    }
-
-    const authHeader = request.headers.get("authorization");
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      console.log("No authorization header found");
-      return NextResponse.json(
-        { message: "Unauthorized" },
-        { status: 401 }
-      );
-    }
-
-    const token = authHeader.substring(7);
-    console.log("Token provided:", token.substring(0, 20) + "...");
-
-    const backendUrl = `${process.env.BACKEND_URL?.replace(/\/+$/, "") ?? ""}/aservice/api/v1/auth/super-admin/salons/${id}`;
-    console.log("Calling backend:", backendUrl);
-
-    const response = await fetch(backendUrl, {
-      method: "GET",
-      headers: {
-        "Authorization": `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
+    const res = await fetch(base + "/bservice/api/v1/auth/business/salons/" + id + "/admin-profile", {
+      method, body, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(20000),
+      headers: { Authorization: auth, Accept: "application/json", "Content-Type": "application/json" },
     });
-
-    console.log("Backend response status:", response.status);
-
-    const rawResponse = await response.text();
-    console.log("Raw response length:", rawResponse.length);
-
-    let data;
-    try {
-      data = JSON.parse(rawResponse);
-    } catch (e) {
-      console.error("Failed to parse JSON:", e);
-      return NextResponse.json(
-        { message: "Invalid response from backend" },
-        { status: 500 }
-      );
+    if (!res.ok) {
+      const messages: Record<number, string> = {
+        400: "Check the contact details, website and field lengths.",
+        401: "Your admin session expired. Sign in again.",
+        403: "Super-admin permission is required.",
+        404: "Salon or admin profile endpoint not found.",
+        409: "The change conflicts with an existing record.",
+      };
+      return fail(res.status, messages[res.status] || "Business service returned HTTP " + res.status + ".");
     }
-
-    if (!response.ok) {
-      console.error("Backend error:", data);
-      return NextResponse.json(
-        { message: data.message || "Failed to fetch salon" },
-        { status: response.status }
-      );
-    }
-
-    console.log("Salon fetched successfully");
-    return NextResponse.json(data);
-  } catch (error) {
-    console.error("Get salon error:", error);
-    return NextResponse.json(
-      { message: "Internal server error" },
-      { status: 500 }
-    );
+    if (method === "PUT" && res.status === 204) return NextResponse.json({success:true}, {headers});
+    const salon = await res.json().catch(() => null);
+    if (!salon || String(salon.id) !== id || typeof salon.name !== "string")
+      return fail(502, "The business service did not return the requested salon.");
+    return NextResponse.json(salon, {headers});
+  } catch {
+    return fail(502, "Cannot reach the business service. Refresh before trying again.");
   }
 }
+
+export async function GET(req: NextRequest, ctx: Context) { return forward(req, ctx, "GET"); }
+export async function PUT(req: NextRequest, ctx: Context) { return forward(req, ctx, "PUT"); }

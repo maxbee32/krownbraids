@@ -4,6 +4,7 @@
 import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
+import SalonPhotos from "./SalonPhotos";
 
 import {
   ChevronLeftIcon,
@@ -23,6 +24,9 @@ import {
 import DashboardLayout from "../../../components/DashboardLayout";
 
 interface Salon {
+  profileImageUrl?: string;
+  coverImageUrl?: string;
+  logoUrl?: string;
   id: number;
   name: string;
   ownerId: number;
@@ -88,6 +92,7 @@ export default function SalonDetailPage() {
   const params = useParams();
   const salonId = params.id as string;
 
+  const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [salon, setSalon] = useState<Salon | null>(null);
   const [processingId, setProcessingId] = useState<number | null>(null);
@@ -107,6 +112,8 @@ export default function SalonDetailPage() {
   const fetchSalon = async () => {
     try {
       setLoading(true);
+      setLoadError("");
+      setSalon(null);
 
       const token = localStorage.getItem("adminToken");
 
@@ -118,29 +125,18 @@ export default function SalonDetailPage() {
       const response = await fetch(`/api/auth/salon/${salonId}`, {
         method: "GET",
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: "Bearer " + (token ?? "").trim().replace(/^Bearer\s+/i, ""),
           "Content-Type": "application/json",
         },
         cache: "no-store",
       });
 
-      if (!response.ok) {
-        if (response.status === 404) {
-          showAlert("error", "Salon not found");
-          setTimeout(() => router.push("/dashboard/salons"), 1500);
-          return;
-        }
-
-        throw new Error("Failed to fetch salon details");
-      }
-
       const data = await response.json();
-      const salonData = data.data || data.value || data;
-
-      setSalon(salonData);
+      if (!response.ok) throw new Error(data.message || "Could not load salon.");
+      if (String(data.id) !== String(salonId)) throw new Error("Unexpected salon returned.");
+      setSalon(data);
     } catch (error) {
-      console.error("Error fetching salon:", error);
-      showAlert("error", "Failed to fetch salon details");
+      setLoadError(error instanceof Error ? error.message : "Could not load salon.");
     } finally {
       setLoading(false);
     }
@@ -157,7 +153,7 @@ export default function SalonDetailPage() {
       const response = await fetch("/api/auth/salon/approve", {
         method: "PUT",
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: "Bearer " + (token ?? "").trim().replace(/^Bearer\s+/i, ""),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ salonId: salon.id }),
@@ -193,7 +189,7 @@ export default function SalonDetailPage() {
       const response = await fetch("/api/auth/salon/reject", {
         method: "PUT",
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: "Bearer " + (token ?? "").trim().replace(/^Bearer\s+/i, ""),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -305,18 +301,18 @@ export default function SalonDetailPage() {
 
   if (!salon) {
     return (
-      <DashboardLayout title="Salon Not Found">
+      <DashboardLayout title="Salon Details">
         <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white px-6 py-16 text-center shadow-sm">
           <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
             <BuildingOfficeIcon className="h-7 w-7" />
           </div>
 
           <h2 className="text-lg font-semibold text-slate-900">
-            Salon not found
+            Unable to load salon
           </h2>
 
           <p className="mt-1 max-w-sm text-sm text-slate-500">
-            The salon you are looking for does not exist or has been removed.
+            {loadError || "Could not load this salon."}
           </p>
 
           <Link
@@ -392,7 +388,7 @@ export default function SalonDetailPage() {
         </div>
       )}
 
-      {/* Salon Profile */}
+      <SalonPhotos salon={salon} />
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-4">
@@ -410,7 +406,7 @@ export default function SalonDetailPage() {
               </h2>
 
               <p className="mt-1 text-sm text-slate-500">
-                Owner: {salon.ownerFullName || "Unknown"}
+                Owner: {salon.ownerFullName || ("Owner #" + salon.ownerId)}
               </p>
             </div>
           </div>
@@ -496,7 +492,7 @@ export default function SalonDetailPage() {
               </dt>
 
               <dd className="mt-1 break-all text-sm">
-                {salon.website ? (
+                {salon.website && /^https?:\/\//i.test(salon.website) ? (
                   <a
                     href={salon.website}
                     target="_blank"
@@ -561,7 +557,7 @@ export default function SalonDetailPage() {
           <dl className="grid gap-5 sm:grid-cols-2">
             <InfoRow
               label="Full Name"
-              value={salon.ownerFullName || "Unknown"}
+              value={salon.ownerFullName || ("Owner #" + salon.ownerId)}
             />
 
             <InfoRow label="Owner ID" value={`#${salon.ownerId}`} />

@@ -4,13 +4,13 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
+import SalonPhotos from "../SalonPhotos";
 
 import {
   ChevronLeftIcon,
   BuildingOfficeIcon,
   MapPinIcon,
   PhoneIcon,
-  GlobeAltIcon,
   CheckCircleIcon,
   XCircleIcon,
   EnvelopeIcon,
@@ -24,9 +24,13 @@ import {
 import DashboardLayout from "../../../../components/DashboardLayout";
 
 interface Salon {
+  profileImageUrl?: string;
+  coverImageUrl?: string;
+  logoUrl?: string;
   id: number;
   name: string;
   ownerFullName: string;
+  ownerId: number;
   status: string;
   description?: string;
   email?: string;
@@ -37,9 +41,6 @@ interface Salon {
   state?: string;
   country?: string;
   postalCode?: string;
-  facebook?: string;
-  instagram?: string;
-  twitter?: string;
 }
 
 interface SalonFormData {
@@ -53,9 +54,6 @@ interface SalonFormData {
   state: string;
   country: string;
   postalCode: string;
-  facebook: string;
-  instagram: string;
-  twitter: string;
 }
 
 type AlertType = "success" | "error" | "info";
@@ -71,9 +69,6 @@ const initialFormData: SalonFormData = {
   state: "",
   country: "",
   postalCode: "",
-  facebook: "",
-  instagram: "",
-  twitter: "",
 };
 
 const inputClass =
@@ -248,7 +243,7 @@ export default function EditSalonPage() {
         const response = await fetch(`/api/auth/salon/${salonId}`, {
           method: "GET",
           headers: {
-            Authorization: `Bearer ${token}`,
+            Authorization: "Bearer " + (token ?? "").trim().replace(/^Bearer\s+/i, ""),
             "Content-Type": "application/json",
           },
           cache: "no-store",
@@ -257,7 +252,7 @@ export default function EditSalonPage() {
 
         if (signal.aborted) return;
 
-        if (response.status === 401 || response.status === 403) {
+        if (response.status === 401) {
           localStorage.removeItem("adminToken");
           router.replace("/");
           return;
@@ -290,9 +285,6 @@ export default function EditSalonPage() {
           state: salonData.state || "",
           country: salonData.country || "",
           postalCode: salonData.postalCode || "",
-          facebook: salonData.facebook || "",
-          instagram: salonData.instagram || "",
-          twitter: salonData.twitter || "",
         };
 
         setSalon(salonData);
@@ -372,13 +364,16 @@ export default function EditSalonPage() {
       const response = await fetch(`/api/auth/salon/${salonId}`, {
         method: "PUT",
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: "Bearer " + (token ?? "").trim().replace(/^Bearer\s+/i, ""),
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(Object.fromEntries(
+          Object.entries(formData).filter(([field, value]) =>
+            value !== originalFormData[field as keyof SalonFormData])
+        )),
       });
 
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         localStorage.removeItem("adminToken");
         router.replace("/");
         return;
@@ -567,7 +562,7 @@ export default function EditSalonPage() {
           </div>
         )}
 
-        {/* Salon Profile Header */}
+        <SalonPhotos salon={salon} />
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="p-5 sm:p-6">
             <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
@@ -592,7 +587,7 @@ export default function EditSalonPage() {
                   </div>
 
                   <p className="mt-1 text-xs text-slate-500">
-                    Owned by {salon.ownerFullName || "Unknown Owner"}
+                    Owned by {salon.ownerFullName || ("Owner #" + salon.ownerId)}
                   </p>
 
                   <p className="mt-1 text-[11px] text-slate-400">
@@ -764,7 +759,7 @@ export default function EditSalonPage() {
                     placeholder="https://example.com"
                   />
 
-                  {formData.website && (
+                  {formData.website && /^https?:\/\//i.test(formData.website) && (
                     <a
                       href={formData.website}
                       target="_blank"
@@ -869,81 +864,6 @@ export default function EditSalonPage() {
             </div>
           </FormSection>
 
-          {/* Social Media */}
-          <FormSection
-            title="Social Media Profiles"
-            description="Connect the salon's social media presence and online profiles."
-            icon={<GlobeAltIcon className="h-5 w-5" />}
-          >
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-
-              <FormField
-                label="Facebook"
-                htmlFor="facebook"
-                hint="Facebook profile or page URL."
-              >
-                <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                    f
-                  </span>
-                  <input
-                    id="facebook"
-                    name="facebook"
-                    type="text"
-                    maxLength={500}
-                    value={formData.facebook}
-                    onChange={handleChange}
-                    className={`${inputClass} pl-9`}
-                    placeholder="Facebook profile URL"
-                  />
-                </div>
-              </FormField>
-
-              <FormField
-                label="Instagram"
-                htmlFor="instagram"
-                hint="Instagram profile URL or username."
-              >
-                <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                    @
-                  </span>
-                  <input
-                    id="instagram"
-                    name="instagram"
-                    type="text"
-                    maxLength={500}
-                    value={formData.instagram}
-                    onChange={handleChange}
-                    className={`${inputClass} pl-9`}
-                    placeholder="Instagram profile"
-                  />
-                </div>
-              </FormField>
-
-              <FormField
-                label="Twitter / X"
-                htmlFor="twitter"
-                hint="Twitter or X profile URL."
-              >
-                <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                    𝕏
-                  </span>
-                  <input
-                    id="twitter"
-                    name="twitter"
-                    type="text"
-                    maxLength={500}
-                    value={formData.twitter}
-                    onChange={handleChange}
-                    className={`${inputClass} pl-9`}
-                    placeholder="Twitter / X profile"
-                  />
-                </div>
-              </FormField>
-            </div>
-          </FormSection>
 
           {/* Information note */}
           <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
