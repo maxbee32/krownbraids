@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 
 import {
@@ -28,25 +29,82 @@ import DashboardLayout from "../../components/DashboardLayout";
 interface Salon {
   id: number;
   name: string;
-  ownerId: number;
-  ownerFirstName: string;
-  ownerLastName: string;
   ownerFullName: string;
-  address: string;
   city: string;
   country: string;
   email: string;
   phoneNumber: string;
   status: string;
   createdAt: string;
-  updatedAt: string;
-  website: string;
-  description: string;
-  postalCode: string;
-  state: string;
-  facebook: string;
-  instagram: string;
-  twitter: string;
+  plan: string;
+  profile: string;
+  cover: string;
+}
+
+function adminAuthorization(token: string | null) {
+  const raw = token?.trim().replace(/^Bearer\s+/i, "").trim();
+  if (!raw) throw new Error("Please sign in again.");
+  return "Bearer " + raw;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function salonRows(input: unknown, depth = 0): unknown[] | undefined {
+  if (Array.isArray(input)) return input;
+  if (!isRecord(input) || depth >= 3 || input.success === false) return;
+  for (const key of ["data", "salons", "content", "value", "items", "results"]) {
+    const rows = salonRows(input[key], depth + 1);
+    if (rows) return rows;
+  }
+}
+
+function readSalons(input: unknown): Salon[] {
+  const rows = salonRows(input);
+  if (!rows) throw new Error("Unexpected salon response");
+  return rows.map((row) => {
+    if (!isRecord(row)) throw new Error("Invalid salon");
+    const raw = row.id ?? row.salonId;
+    const id = typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : raw;
+    if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) {
+      throw new Error("Invalid salon ID");
+    }
+    function text(...keys: string[]) {
+      for (const key of keys) {
+        const value = record[key];
+        if (typeof value === "string" && value.trim()) return value.trim();
+      }
+      return "";
+    }
+    const record = row;
+    const owner = [text("ownerFirstName", "firstName"), text("ownerLastName", "lastName")].filter(Boolean).join(" ");
+    return {
+      id,
+      name: text("name", "salonName", "businessName", "companyName") || "Salon #" + id,
+      ownerFullName: text("ownerFullName", "ownerName", "fullName", "contactName") || owner,
+      email: text("email", "ownerEmail", "businessEmail"),
+      phoneNumber: text("phoneNumber", "phone", "businessPhone"),
+      city: text("city", "businessCity"),
+      country: text("country", "businessCountry"),
+      status: text("status", "approvalStatus").toUpperCase() || "UNKNOWN",
+      createdAt: text("createdAt", "created_at", "registeredAt"),
+      plan: text("planName", "subscriptionPlanName"),
+      profile: text("profileImageUrl", "logoUrl"),
+      cover: text("coverImageUrl"),
+    };
+  });
+}
+
+function SalonPhoto({ src, cover = false }: { src: string; cover?: boolean }) {
+  const [failed, setFailed] = useState("");
+  if (!src || failed === src || !/^(https:\/\/|\/(?![\/\\]))/i.test(src)) return null;
+  return (
+    <Image unoptimized src={src} alt="" referrerPolicy="no-referrer"
+      width={cover ? 640 : 48} height={cover ? 200 : 48}
+      className={cover ? "mb-4 h-32 w-full rounded-lg object-cover" : "absolute inset-0 h-full w-full rounded-lg object-cover"}
+      onError={() => setFailed(src)} />
+  );
 }
 
 type AlertType = "success" | "error" | "info";
@@ -127,7 +185,7 @@ function StatCard({
   iconStyle,
 }: {
   title: string;
-  value: number;
+  value: number | string;
   description: string;
   icon: React.ElementType;
   iconStyle: string;
@@ -186,54 +244,37 @@ export default function SalonsPage() {
     }, 5000);
   };
 
-  // Fetch salons
+  const [loadError, setLoadError] = useState("");
   const fetchSalons = async () => {
+    setLoadingSalons(true);
+    setLoadError("");
     try {
-      setLoadingSalons(true);
-
       const token = localStorage.getItem("adminToken");
-
       if (!token) {
         router.push("/");
         return;
       }
-
       const response = await fetch("/api/auth/salon", {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
+        headers: { Authorization: adminAuthorization(token), Accept: "application/json" },
         cache: "no-store",
       });
-
-      if (response.status === 401 || response.status === 403) {
-        localStorage.removeItem("adminToken");
-        localStorage.removeItem("adminData");
+      if (response.status === 401) {
+        setSalons([]);
+        setLoadError("Your session has expired. Please sign in again.");
         router.push("/");
         return;
       }
-
       if (!response.ok) {
-        throw new Error("Failed to fetch salons");
+        setSalons([]);
+        setLoadError(response.status === 403
+          ? "Your account does not have permission to view salons."
+          : "Could not load salons (HTTP " + response.status + "). Please refresh.");
+        return;
       }
-
-      const data = await response.json();
-
-      let salonData: Salon[] = [];
-
-      if (Array.isArray(data)) {
-        salonData = data;
-      } else if (data.data && Array.isArray(data.data)) {
-        salonData = data.data;
-      } else if (data.value && Array.isArray(data.value)) {
-        salonData = data.value;
-      }
-
-      setSalons(salonData);
-    } catch (error) {
-      console.error("Error fetching salons:", error);
-      showAlert("error", "Failed to fetch salons");
+      setSalons(readSalons(await response.json()));
+    } catch {
+      setSalons([]);
+      setLoadError("Could not retrieve a valid salon list. Please refresh or check the salon API response.");
     } finally {
       setLoadingSalons(false);
     }
@@ -249,7 +290,7 @@ export default function SalonsPage() {
       const response = await fetch("/api/auth/salon/approve", {
         method: "PUT",
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: adminAuthorization(token),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ salonId }),
@@ -289,7 +330,7 @@ export default function SalonsPage() {
       const response = await fetch("/api/auth/salon/reject", {
         method: "PUT",
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: adminAuthorization(token),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -341,6 +382,7 @@ export default function SalonsPage() {
 
     return salons.filter((salon) => {
       const matchesSearch =
+        !query ||
         salon.name?.toLowerCase().includes(query) ||
         salon.ownerFullName?.toLowerCase().includes(query) ||
         salon.city?.toLowerCase().includes(query) ||
@@ -481,7 +523,7 @@ export default function SalonsPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             title="Total salons"
-            value={stats.total}
+            value={loadingSalons || loadError ? "—" : stats.total}
             description="Registered on the platform"
             icon={BuildingOfficeIcon}
             iconStyle="bg-indigo-50 text-indigo-600"
@@ -489,7 +531,7 @@ export default function SalonsPage() {
 
           <StatCard
             title="Approved salons"
-            value={stats.approved}
+            value={loadingSalons || loadError ? "—" : stats.approved}
             description="Active salon accounts"
             icon={CheckCircleIcon}
             iconStyle="bg-emerald-50 text-emerald-600"
@@ -497,7 +539,7 @@ export default function SalonsPage() {
 
           <StatCard
             title="Pending review"
-            value={stats.pending}
+            value={loadingSalons || loadError ? "—" : stats.pending}
             description="Awaiting approval"
             icon={ClockIcon}
             iconStyle="bg-amber-50 text-amber-600"
@@ -505,7 +547,7 @@ export default function SalonsPage() {
 
           <StatCard
             title="Rejected salons"
-            value={stats.rejected}
+            value={loadingSalons || loadError ? "—" : stats.rejected}
             description="Registration not approved"
             icon={XCircleIcon}
             iconStyle="bg-rose-50 text-rose-600"
@@ -590,6 +632,10 @@ export default function SalonsPage() {
               Retrieving salon registrations
             </p>
           </div>
+        ) : loadError ? (
+          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-900">
+            {loadError}
+          </div>
         ) : filteredSalons.length === 0 ? (
           /* Empty state */
           <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white py-16 text-center shadow-sm">
@@ -598,11 +644,11 @@ export default function SalonsPage() {
             </div>
 
             <h3 className="mt-4 text-sm font-semibold text-slate-900">
-              No salons found
+              {salons.length ? "No matching salons" : "No salons registered"}
             </h3>
 
             <p className="mt-1 max-w-sm text-sm text-slate-500">
-              There are no salons matching your current search or status filters.
+              {salons.length ? "Try another name or status." : "New registrations will appear here."}
             </p>
 
             <button
@@ -630,11 +676,12 @@ export default function SalonsPage() {
                       className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-slate-300 hover:shadow-md"
                     >
                       <div>
-                        {/* Salon heading */}
+                        <SalonPhoto src={salon.cover} cover />
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex min-w-0 items-center gap-3">
-                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                            <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
                               <BuildingOfficeIcon className="h-5 w-5" />
+                              <SalonPhoto src={salon.profile} />
                             </div>
 
                             <div className="min-w-0">
@@ -658,7 +705,7 @@ export default function SalonsPage() {
                           </span>
                         </div>
 
-                        {/* Salon details */}
+                        {salon.plan && <p className="mt-3 text-xs font-medium text-slate-600">Plan · {salon.plan}</p>}
                         <div className="mt-5 space-y-3">
                           <div className="flex items-center gap-2.5 text-sm text-slate-600">
                             <MapPinIcon className="h-4 w-4 shrink-0 text-slate-400" />
@@ -814,8 +861,9 @@ export default function SalonsPage() {
                           >
                             <td className="px-5 py-4">
                               <div className="flex items-center gap-3">
-                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                                <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
                                   <BuildingOfficeIcon className="h-4 w-4" />
+                                  <SalonPhoto src={salon.profile} />
                                 </div>
 
                                 <div>
